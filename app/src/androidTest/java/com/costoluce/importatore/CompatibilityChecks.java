@@ -80,6 +80,17 @@ final class CompatibilityChecks {
         passed("48 RemoteViews layouts: 8 sizes × 3 font scales × 2 pages");
     }
     private void webScreens(String orientation)throws Exception{
+        evaluate("showView('home');setChartMode('kwh');setBillProjection(false);window.scrollTo(0,0)");
+        for(int attempt=0;;attempt++){
+            try{
+                evaluate("if((innerWidth>innerHeight)!=="+orientation.equals("landscape")+")throw Error('WebView rotation pending')");
+                break;
+            }catch(AssertionError pending){
+                if(attempt==19)throw pending;
+                Thread.sleep(250);
+            }
+        }
+        instrumentation.waitForIdleSync();
         for(boolean projected:new boolean[]{false,true})for(String mode:new String[]{"kwh","eur","bill"}){
             stage=orientation+" chart="+mode+" projection="+projected;
             evaluate("showView('home');setChartMode('"+mode+"');setBillProjection("+projected+");window.scrollTo(0,0);sizeProjectionStatus();"+
@@ -137,7 +148,7 @@ final class CompatibilityChecks {
             for(int attempt=0;attempt<40&&!ready;attempt++){try{evaluate("if(document.readyState!=='complete'||typeof setMonths!=='function'||typeof renderConsumptionDetails!=='function'||typeof openSettingsPanel!=='function'||typeof sizeAppChrome!=='function')throw Error('App not ready: '+document.readyState+' core='+typeof setMonths+' consumption='+typeof renderConsumptionDetails+' settings='+typeof openSettingsPanel+' responsive='+typeof sizeAppChrome+' scripts='+document.scripts.length+' projection='+typeof window.BillProjection+' url='+location.href)");ready=true;}catch(Throwable pending){last=pending;Thread.sleep(250);}}
             if(!ready)throw new AssertionError("Complete app scripts did not initialize",last);
             Thread.sleep(300);
-            evaluate("if(typeof setBillProjection!=='function'||typeof projectedMonthlyRows!=='function')throw Error('WebView did not load app scripts');setMonths(2,(new Date().getMonth()+11)%12+1);completeBillOffer();const now=new Date(),fixtures=[];for(let offset=-1;offset<=0;offset++){const date=new Date(now.getFullYear(),now.getMonth()+offset,1),limit=offset===0?now.getDate()-1:new Date(now.getFullYear(),now.getMonth(),0).getDate(),daily=[];for(let day=1;day<=limit;day++)daily.push({day,kwh:8,hourSamples:24,complete:true});fixtures.push({year:date.getFullYear(),month:date.getMonth()+1,kwh:daily.length*8,daily,available:daily.length>0,partial:offset===0,lastMeasuredDay:limit});}window.onHistoryNative(fixtures);window.onEnelConsumption({kwh:fixtures.reduce((sum,row)=>sum+row.kwh,0),months,anchor:billingAnchor,monthly:fixtures.map(row=>({...row,days:row.daily.length,expectedDays:new Date(row.year,row.month,0).getDate(),hourSamples:row.daily.length*24,future:false}))});");
+            evaluate("if(typeof setBillProjection!=='function'||typeof projectedMonthlyRows!=='function')throw Error('WebView did not load app scripts');const realDate=new Date();window.Date=class extends Date{constructor(...args){super(...(args.length?args:[realDate.getFullYear(),realDate.getMonth(),15,12]));}};setMonths(2,(new Date().getMonth()+11)%12+1);completeBillOffer();const now=new Date(),fixtures=[];for(let offset=-1;offset<=0;offset++){const date=new Date(now.getFullYear(),now.getMonth()+offset,1),limit=offset===0?now.getDate()-1:new Date(now.getFullYear(),now.getMonth(),0).getDate(),daily=[];for(let day=1;day<=limit;day++)daily.push({day,kwh:8,hourSamples:24,complete:true});fixtures.push({year:date.getFullYear(),month:date.getMonth()+1,kwh:daily.length*8,daily,available:daily.length>0,partial:offset===0,lastMeasuredDay:limit});}window.onHistoryNative(fixtures);window.onEnelConsumption({kwh:fixtures.reduce((sum,row)=>sum+row.kwh,0),months,anchor:billingAnchor,monthly:fixtures.map(row=>({...row,days:row.daily.length,expectedDays:new Date(row.year,row.month,0).getDate(),hourSamples:row.daily.length*24,future:false}))});");
             Thread.sleep(1000);instrumentation.getUiAutomation().setRotation(UiAutomation.ROTATION_FREEZE_0);Thread.sleep(500);webScreens("portrait");account(activity,"portrait");
             instrumentation.getUiAutomation().setRotation(UiAutomation.ROTATION_FREEZE_90);Thread.sleep(800);webScreens("landscape");account(activity,"landscape");
             widgets(activity);backNavigation(activity);report.put("passed",true);writeReport();result.putString("stream","PASS: compatibility API "+Build.VERSION.SDK_INT+" checks="+checks.length());instrumentation.finish(Activity.RESULT_OK,result);
