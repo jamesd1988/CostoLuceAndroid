@@ -19,11 +19,12 @@ const nodes={};const byId=id=>nodes[id]||(nodes[id]=make());
 byId('kwh').value='479';byId('resident').checked=true;
 const timers=new Map();let timerId=0;
 const mockWindow={location:{href:''}};
+class TestDate extends Date { constructor(...args){ super(...(args.length?args:[2026,10,12,12])); } }
 const ctx={
   document:{getElementById:byId,createElement:make},
   location:{hash:''},window:mockWindow,
   localStorage:{getItem:()=>null,setItem:()=>{}},
-  Number,Math,Intl,Date,Object,String,JSON,isFinite,encodeURIComponent,console,
+  Number,Math,Intl,Date:TestDate,Object,String,JSON,isFinite,encodeURIComponent,console,
   setTimeout:(fn)=>{const id=++timerId;timers.set(id,fn);return id},
   clearTimeout:(id)=>timers.delete(id)
 };

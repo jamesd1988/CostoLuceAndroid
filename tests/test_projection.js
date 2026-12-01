@@ -41,7 +41,8 @@ result=projection.calculate({rows:[row(2028,1,daily([25,26,27,28,29,30,31]),fals
 const html=fs.readFileSync(__dirname+'/../app/src/main/assets/index.html','utf8'),code=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 function element(){const x={children:[],style:{},value:'',checked:false,textContent:'',classList:{toggle:()=>{}},setAttribute:()=>{},addEventListener:()=>{}};x.appendChild=c=>x.children.push(c);Object.defineProperty(x,'innerHTML',{set(v){this.children=v.includes('labeltext')?[element(),element()]:[]},get(){return ''}});return x;}
 const nodes={},get=id=>nodes[id]||(nodes[id]=element());get('resident').checked=true;get('kwh').value='0';
-const store=new Map(),ctx={window:{location:{}},location:{hash:''},document:{getElementById:get,createElement:element},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},Date,Intl,Number,Object,Math,String,JSON,isFinite,console};vm.createContext(ctx);vm.runInContext(code,ctx);
+class TestDate extends Date { constructor(...args){ super(...(args.length?args:[2026,10,14,12])); } }
+const store=new Map(),ctx={window:{location:{}},location:{hash:''},document:{getElementById:get,createElement:element},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},Date:TestDate,Intl,Number,Object,Math,String,JSON,isFinite,console};vm.createContext(ctx);vm.runInContext(code,ctx);
 vm.runInContext("customKeys.push('custom_test');tariffs.custom_test=12;rateMeta.custom_test={name:'Fisso',type:'fixed',enabled:true}",ctx);
 const appPrice=k=>{ctx.testKwh=k;return vm.runInContext('calculateCosts(testKwh,1,taxableMonthly(testKwh),1)',ctx);};
 result=calc(daily([7,8,9,10,11,12,13]),{price:appPrice});const expected=appPrice(200).total+appPrice(240).total;assert.equal(result.value,Math.round(expected*100)/100);assert(Math.abs(result.fixed-26.4)<1e-9);
@@ -73,4 +74,9 @@ ctx.setBillProjection(false);ctx.renderProjectionControls(true,ctx.billingHistor
 ctx.setBillProjection(true);ctx.projectedBillingRows(ctx.billingHistory(today),today);ctx.renderProjectionControls(true,ctx.billingHistory(today));assert.equal(get('billProjectionState').textContent,'Proiezione fattura completa basata sugli ultimi 7 giorni rilevati');
 ctx.historyFixture=[october,row(2026,11,daily([8,9,10,11,12,13]))];vm.runInContext('historyRows=historyFixture',ctx);
 const missingWeek=ctx.projectedBillingRows(ctx.billingHistory(today),today);assert.equal(missingWeek.at(-1).available,false);ctx.renderProjectionControls(true,missingWeek);assert.equal(get('billProjectionState').textContent,'Proiezione non disponibile: aspettare 7 giorni rilevati');
+ctx.historyFixture=[row(2026,11,daily([23,24,25,26,27,28,29]),true)];vm.runInContext('historyRows=historyFixture',ctx);
+const rollover=ctx.renderSummaryProjection(new Date(2026,11,1,7,22));
+assert(rollover.available);
+assert.equal(rollover.observedKwh,0);
+assert.match(get('summaryProjectionHint').textContent,/letture dal 23 nov.* al 29 nov/);
 console.log('PASS: recorded-day bill caption, complete-week caption and six-day rejection');

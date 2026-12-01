@@ -28,7 +28,7 @@ assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(selectedPeriod(3,new
 ctx.setMonths(2,8);
 ctx.window.onHistoryNative([{year:2026,month:8,kwh:178,available:true,partial:false},{year:2026,month:9,kwh:160,available:true,partial:false},{year:2026,month:10,kwh:200,available:true,partial:false},{year:2026,month:11,kwh:100,available:true,partial:true}]);
 ctx.setChartMode('bill');let groups=JSON.parse(vm.runInContext('JSON.stringify(billingHistory())',ctx));
-assert.equal(groups.length,7);groups=groups.slice(-4);assert.equal(groups[2].label,'ago–set');assert.equal(groups[2].available,false);assert.equal(groups[0].available,false);
+assert.equal(groups.length,7);groups=groups.slice(-4);assert.equal(groups[2].label,'ago–set');assert.equal(groups[2].available,true);assert.equal(groups[2].status,'pending');assert.equal(groups[0].available,false);
 ctx.window.onInvoicesNative([{id:'example',from:'2026-08-01',to:'2026-09-30',electricityCents:12756,payableCents:14556}]);
 groups=ctx.billingHistory().slice(-4);assert.equal(groups[2].status,'issued');assert.equal(groups[2].value,127.56);
 assert.equal(ctx.monthlyEuroHistory(new Date(2026,10,13)).find(r=>r.year===2026&&r.month===8).status,'allocated','A monthly attribution must be explicitly distinguished from an issued bill');vm.runInContext('tariffs.energy=.25',ctx);assert.equal(ctx.billingHistory().slice(-4)[2].value,127.56,'Issued invoices never change when tariffs change');
@@ -37,5 +37,30 @@ assert.match(getId('historyTotal').textContent,/esclusi.*mancanti/);assert.match
 ctx.setChartMode('kwh');assert.equal(getId('historyChart').children.slice(-4)[0].children[0].children[0].textContent,'178,0');ctx.setChartMode('eur');assert.equal(saved.get('costoluce_chart_mode_v1'),'eur');
 ctx.setMonths(3,11);assert.equal(ctx.billingHistory().find(r=>r.status==='issued').value,127.56,'Changing grouping preserves actual invoices');ctx.setChartMode('bill');groups=JSON.parse(vm.runInContext('JSON.stringify(billingHistory())',ctx)).slice(-4);assert.equal(groups[3].label,'nov–gen');assert.equal(groups[3].years,'2026–2027');assert(groups[3].partial);assert(groups[3].available);assert(Math.abs(groups[3].value-Math.round(vm.runInContext('monthlyCost(100)',ctx)*100)/100)<1e-8,'Future months do not accrue consumption or fixed costs');
 ctx.window.onInvoicesNative([]);ctx.window.onHistoryNative([]);assert.match(getId('historyTotal').textContent,/non disponibile/);assert(getId('historyChart').children.every(c=>c.children[0].children[0].textContent==='—'));
+const december=new Date(2026,11,1,7,22);
+ctx.setMonths(2,10);
+ctx.window.onHistoryNative([
+  {year:2026,month:8,kwh:178,available:true,partial:false},
+  {year:2026,month:9,kwh:160,available:true,partial:false},
+  {year:2026,month:10,kwh:218.1,available:true,partial:false},
+  {year:2026,month:11,kwh:371.9,available:true,partial:true}
+]);
+const previous=ctx.billingHistory(december).at(-2);
+assert.equal(previous.label,'ott–nov');
+assert.equal(previous.status,'pending');
+assert(previous.available&&previous.partial);
+assert.equal(previous.value,Math.round((ctx.monthlyCost(218.1)+ctx.monthlyCost(371.9))*100)/100);
+assert(!ctx.billingHistory(december).at(-1).available,'Prior readings must not become December actuals');
+assert.equal(ctx.billingHistory(december).at(-3).status,'missing','Older missing bills must not be estimated');
+assert.deepEqual(Array.from(ctx.monthlyEuroHistory(december).slice(-3),r=>r.status),['pending','pending','forecast']);
+ctx.window.onInvoicesNative([{from:'2026-10-01',to:'2026-11-30',electricityCents:19000,payableCents:20800}]);
+assert.equal(ctx.billingHistory(december).at(-2).value,190);
+assert.equal(ctx.billingHistory(december).at(-2).status,'issued');
+assert.deepEqual(Array.from(ctx.monthlyEuroHistory(december).slice(-3),r=>r.status),['missing','missing','forecast'],'Pending estimates cannot replace an issued bill with incomplete monthly allocation data');
+ctx.window.onHistoryNative([{year:2026,month:10,kwh:218.1,available:true,partial:false},{year:2026,month:11,kwh:380,available:true,partial:false}]);
+const allocated=ctx.monthlyEuroHistory(december).slice(-3,-1);
+assert(allocated.every(r=>r.status==='allocated'));
+assert.equal(allocated.reduce((sum,r)=>sum+r.allocatedCents,0),19000);
+ctx.setMonths(3,11);
 const url=ctx.buildWidgetSyncUrl();assert.match(url,/months=3/);assert.match(url,/anchor=11/);
 console.log('PASS: Tariffe grouping examples, 1/2/3-month periods, year boundary, bill totals, monthly excise, missing/future data and three chart modes');

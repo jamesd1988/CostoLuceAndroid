@@ -14,7 +14,11 @@ function renderSummaryProjection(today=new Date()){
   byId('summaryProjection').textContent=result.available?'≈ '+euro(result.value):'—';
   byId('summaryProjectedKwh').textContent=result.available?'≈ '+decimal(result.kwh,1)+' kWh':'—';
   byId('summaryProjectedKwh').setAttribute('title',result.available?'Consumo previsto dell’intero periodo di fatturazione.':result.reason);
-  byId('summaryProjectionHint').textContent=result.available?'Proiezione al '+projectionDate(result.to)+' · media di '+result.sampleDays+' giorni completi.':'Proiezione non disponibile: '+result.reason;
+  const first=selectedPeriod(months,today)[0];
+  const periodStart=new Date(first.year,first.month-1,1);
+  const usesEarlierReadings=result.available&&new Date(result.sampleFrom+'T12:00:00')<periodStart;
+  const sample=usesEarlierReadings?' · letture dal '+projectionDate(result.sampleFrom)+' al '+projectionDate(result.sampleTo):'';
+  byId('summaryProjectionHint').textContent=result.available?'Proiezione al '+projectionDate(result.to)+' · media di '+result.sampleDays+' giorni completi'+sample+'.':'Proiezione non disponibile: '+result.reason;
   byId('summaryProjection').setAttribute('title',result.available?'Bolletta prevista a fine periodo, canone TV separato.':result.reason);
   return result;
 }
