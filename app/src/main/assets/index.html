@@ -302,6 +302,12 @@
   }
   function scrollHistory(direction){const viewport=byId('historyViewport');if(viewport.scrollBy)viewport.scrollBy({left:direction*viewport.clientWidth*.85,behavior:'smooth'})}
   function rememberHistoryScroll(){const v=byId('historyViewport');if(!v.clientWidth||byId('page-home').hidden)return;historySavedLeft=v.scrollLeft;historyScrollAtEnd=v.scrollWidth-v.clientWidth-v.scrollLeft<8}
+  function hasCompleteMonth(row){
+    if(!row||!row.available||row.partial||!Number.isFinite(row.kwh)||row.kwh<0)return false;
+    const finalDay=new Date(row.year,row.month,0).getDate();
+    if(Number.isInteger(row.lastMeasuredDay)&&row.lastMeasuredDay<finalDay)return false;
+    return !Array.isArray(row.daily)||!row.daily.length||row.daily.some(day=>day&&day.day===finalDay&&day.complete===true);
+  }
   function billingHistory(today=new Date()){
     const cycle=selectedPeriod(months,today),first=new Date(cycle[0].year,cycle[0].month-1,1),result=[];
     const current=today.getFullYear()*12+today.getMonth();
@@ -315,10 +321,10 @@
         const d=new Date(start.getFullYear(),start.getMonth()+i,1),index=d.getFullYear()*12+d.getMonth();
         if(index>current){partial=true;continue}
         active++;const row=historyRows.find(r=>r.year===d.getFullYear()&&r.month===d.getMonth()+1);
-        if(!row||!row.available||!Number.isFinite(row.kwh)||row.kwh<0){available=false;continue}
+        if(!row||!row.available||!Number.isFinite(row.kwh)||row.kwh<0){available=false;partial=true;continue}
         kwh+=row.kwh;
         if(estimate){const parts=calculateCosts(row.kwh,1,byId('resident').checked?taxableMonthly(row.kwh):row.kwh);amount+=parts.total;variable+=parts.variable;fixed+=parts.fixed;}
-        partial=partial||Boolean(row.partial)||index===current;
+        partial=partial||index===current||!hasCompleteMonth(row);
       }
       const short=d=>italianMonth(d.getFullYear(),d.getMonth()+1).slice(0,3);
       const label=months===1?short(start):short(start)+'–'+short(end);
@@ -366,6 +372,10 @@
   }
   function monthlyEuroHistory(today){
     const first=selectedPeriod(months,today)[0],boundary=first.year*12+first.month,archive=monthlyHistory(today),attributed=new Map(),conflicts=new Set(),covered=new Set();
+    const previousCycleComplete=archive.filter(row=>{
+      const key=row.year*12+row.month;
+      return key>=boundary-months&&key<boundary;
+    }).every(hasCompleteMonth);
     for(const invoice of issuedInvoices){
       const start=new Date(invoice.from+'T12:00:00'),end=new Date(invoice.to+'T12:00:00');
       const startKey=start.getFullYear()*12+start.getMonth()+1,endKey=end.getFullYear()*12+end.getMonth()+1;
@@ -379,7 +389,7 @@
       if(key>=boundary)return {...row,value:row.available?monthlyCost(row.kwh):0,status:'forecast'};
       const part=conflicts.has(key)?null:attributed.get(key);
       if(part)return {...row,...part};
-      if(key>=boundary-months&&!covered.has(key)&&row.available&&Number.isFinite(row.kwh)&&row.kwh>=0)return {...row,value:monthlyCost(row.kwh),status:'pending'};
+      if(key>=boundary-months&&!covered.has(key)&&row.available&&Number.isFinite(row.kwh)&&row.kwh>=0)return {...row,value:monthlyCost(row.kwh),status:'pending',partial:!previousCycleComplete};
       return {...row,available:false,value:0,status:'missing'};
     });
   }
@@ -387,7 +397,7 @@
     const el=byId('historyChart');if(!el)return;el.innerHTML='';
     const today=new Date();if(typeof renderSummaryProjection==='function')renderSummaryProjection(today);let rows=[];const bill=chartMode==='bill',kwhMode=chartMode==='kwh';
     if(bill){rows=billingHistory(today);if(typeof projectedBillingRows==='function')rows=projectedBillingRows(rows,today);}else{rows=kwhMode?monthlyHistory(today):monthlyEuroHistory(today);if(typeof projectedMonthlyRows==='function')rows=projectedMonthlyRows(rows,today,kwhMode);}
-    byId('historyTitle').textContent=bill?'Bollette':'Storico mensile';byId('historyBadge').textContent=bill?'Periodo in corso':kwhMode?'Corrente parziale':'Stima periodo corrente';byId('historyCostScope').hidden=kwhMode;if(!bill&&!kwhMode)byId('historyCostScope').textContent='Blu: importi mensili ripartiti dalla fattura; verde acqua: stime del gruppo corrente. * Mese parziale. Il totale dei mesi ripartiti coincide con la fattura, canone TV escluso.';byId('invoiceTools').hidden=false;
+    byId('historyTitle').textContent=bill?'Bollette':'Storico mensile';byId('historyBadge').textContent=bill?'Periodo in corso':kwhMode?'Corrente parziale':'Stima periodo corrente';byId('historyCostScope').hidden=kwhMode;if(!bill&&!kwhMode)byId('historyCostScope').textContent='Blu: importi da fattura. Verde acqua: stime con letture incomplete. Azzurro brina: letture complete, in attesa della fattura. Canone TV escluso.';byId('invoiceTools').hidden=false;
     for(const [id,mode] of [['chartBill','bill'],['chartKwh','kwh'],['chartEur','eur']]){byId(id).classList.toggle('active',chartMode===mode);byId(id).setAttribute('aria-pressed',String(chartMode===mode))}
     const values=rows.map(r=>r.available?(kwhMode?r.kwh:r.value):0);const max=chartScale(Math.max(0,...values));
     byId('historyTotal').hidden=!bill;byId('historyTotal').textContent=bill&&!rows.some(r=>r.available)?'Somma non disponibile: dati insufficienti.':bill?'Somma fatturate e '+(rows.some(r=>r.projection)?'proiezione finale: ':'stima corrente: ')+euro(values.reduce((a,b)=>a+Math.round(b*100),0)/100)+(rows.some(r=>r.available&&r.partial)?(rows.some(r=>r.projection)?' · include una proiezione':' · include il periodo parziale'):'')+(rows.some(r=>!r.available)?' · esclusi i periodi con dati mancanti':'')+(rows.some(r=>r.status==='pending'&&r.available)?' · include una stima in attesa di fattura':''):'';
@@ -396,12 +406,12 @@
     el.style.width='calc('+(rows.length/4*100)+'% + '+(2.5*rows.length-10)+'px)';
     const axis=byId("historyAxis");axis.innerHTML="";for(let tick=4;tick>=0;tick--){const label=document.createElement("span");label.style.top=((4-tick)/4*100)+'%';label.textContent=rows.some(r=>r.available)?decimal(max*tick/4,max<4?1:0):tick===0?"0":"";axis.appendChild(label)}
     const descriptions=[];
-    rows.forEach((r,i)=>{const drilldown=!bill&&typeof openMonthDaily==='function';const col=document.createElement(drilldown?'button':'div');if(drilldown){col.type='button';col.setAttribute('aria-label','Apri consumi giornalieri di '+italianMonth(r.year,r.month));col.addEventListener('click',()=>openMonthDaily(r.year,r.month));}col.className='history-col'+((kwhMode?(r.projection||r.year===today.getFullYear()&&r.month===today.getMonth()+1):r.status==='forecast')?' current':'');
+    rows.forEach((r,i)=>{const drilldown=!bill&&typeof openMonthDaily==='function';const col=document.createElement(drilldown?'button':'div');if(drilldown){col.type='button';col.setAttribute('aria-label','Apri consumi giornalieri di '+italianMonth(r.year,r.month));col.addEventListener('click',()=>openMonthDaily(r.year,r.month));}col.className='history-col'+((kwhMode?r.projection:r.status==='forecast')?' current':'');
       const track=document.createElement('div');track.className='history-track';const value=document.createElement('strong');if(r.status==='allocated')col.setAttribute('title','Ripartito da fattura '+r.invoiceFrom+' – '+r.invoiceTo+': '+(r.allocationMethod==='fixed+kwh'?'quote fisse distribuite tra i mesi; parte restante proporzionale ai kWh':'totale proporzionale ai kWh')+'. Totale fattura '+euro(r.invoiceTotalCents/100));value.textContent=r.available?(r.projection||r.status==='pending'?'≈ ':'')+(kwhMode?decimal(values[i],1):euro(values[i])):'—';track.appendChild(value);
       if(r.available){const bar=document.createElement('div');bar.className='history-bar'+(r.projection?' projected':'');bar.style.height=(values[i]/max*115)+'px';
         if(r.projection){
           const known=Number.isFinite(r.actualValue),actual=known?Math.max(0,r.actualValue):0,share=values[i]>0?Math.min(1,actual/values[i]):0;
-          const measured=document.createElement('div');measured.className='history-projection-actual';measured.style.height=(share*100)+'%';bar.appendChild(measured);
+          const measured=document.createElement('div');measured.className='history-projection-actual'+(kwhMode?' measured-kwh':'');measured.style.height=(share*100)+'%';bar.appendChild(measured);
           const extra=document.createElement('div');extra.className='history-projection-extra';extra.style.height=((1-share)*100)+'%';bar.appendChild(extra);
           const amount=n=>kwhMode?decimal(n,1)+' kWh':euro(n);col.setAttribute('title',(known?'Sui consumi rilevati: '+amount(actual)+'. Quota aggiuntiva prevista: '+amount(Math.max(0,values[i]-actual))+'.':'Parte rilevata non disponibile.')+' Totale previsto: '+amount(values[i])+(kwhMode?'.':'. Canone TV separato.'));
         }
@@ -409,9 +419,9 @@
       col.appendChild(track);const name=document.createElement('span');name.textContent=r.label||italianMonth(r.year,r.month).slice(0,3);const year=document.createElement('span');year.textContent=r.years||String(r.year);name.appendChild(year);col.appendChild(name);
       const status=document.createElement('small');
       if(r.status==='pending'){
-        if(r.available)col.className+=' pending-invoice';
-        status.textContent=r.available?(r.partial?'Stima parziale':'Stima provvisoria'):'Fattura in attesa';
-        col.setAttribute('title',r.available?'Stima sui consumi rilevati con le tariffe salvate, in attesa della fattura Enel.':'Fattura Enel non ancora acquisita e dati insufficienti per la stima.');
+        if(r.available)col.className+=r.partial?' current':' pending-invoice';
+        status.textContent=r.available?(r.partial?'Stima parziale':'In attesa fattura'):'Fattura in attesa';
+        col.setAttribute('title',r.available?(r.partial?'Stima parziale: il periodo contiene letture Enel incomplete.':'Letture complete. Stima con le tariffe salvate in attesa della fattura Enel.'):'Fattura Enel non ancora acquisita e dati insufficienti per la stima.');
       }else status.textContent=!kwhMode?(!r.available?(r.status==='forecast'?(r.projection?'Proiezione assente':'Stima assente'):bill?'Fattura assente':'Non disponibile'):r.status==='issued'?'Fatturata':r.status==='allocated'?'Ripartito':r.projection?'Proiezione':'Stima corrente'+(r.partial?'*':'')):!r.available?(r.projection?'Proiezione assente':'Mancante'):r.projection?'Proiezione':r.partial||r.year===today.getFullYear()&&r.month===today.getMonth()+1?'Parziale':'Completo';col.appendChild(status);el.appendChild(col);
       descriptions.push((r.label?r.label+' '+r.years:italianMonth(r.year,r.month))+': '+value.textContent+' '+(kwhMode?'kWh':r.status==='issued'?'€ fatturati':r.status==='allocated'?'€ ripartiti da fattura ('+(r.allocationMethod==='fixed+kwh'?'quote fisse e consumi':'proporzione kWh')+')':'€ stimati')+', '+status.textContent+(r.projection&&r.available?(Number.isFinite(r.actualValue)?', parte piena sui consumi rilevati '+(kwhMode?decimal(r.actualValue,1)+' kWh':euro(r.actualValue))+', quota aggiuntiva prevista tratteggiata '+(kwhMode?decimal(Math.max(0,values[i]-r.actualValue),1)+' kWh':euro(Math.max(0,values[i]-r.actualValue))):', parte rilevata non disponibile'):'')+(r.partial?', mese parziale':''));
     });el.setAttribute('aria-label',descriptions.join('. '));el.setAttribute('role',bill?'img':'group');

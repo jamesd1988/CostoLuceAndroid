@@ -12,6 +12,7 @@
 .history-col.current .history-bar.projected{position:relative;overflow:hidden;background:transparent}
 .history-projection-actual,.history-projection-extra{position:absolute;left:0;right:0;pointer-events:none}
 .history-projection-actual{bottom:0;background:linear-gradient(#78edd4,#20bbaa)}
+.history-projection-actual.measured-kwh{background:linear-gradient(#40a6ff,#075bf0)}
 .history-projection-extra{top:0;background:repeating-linear-gradient(-45deg,#67dfc977 0px,#67dfc977 3px,#27778766 3px,#27778766 7px)}
 .history-col.pending-invoice .history-bar{background:linear-gradient(#b9efff,#538ead)}
 .history-col.pending-invoice strong,.history-col.pending-invoice small{color:#d3f6ff}

@@ -1,3 +1,3 @@
-# Costo Luce 6.24.8
+# Costo Luce 6.24.9
 
-Recupera lo storico consumi Enel anche se il bimestre appena iniziato non ha ancora letture. Mostra l’aggiornamento dello storico e lascia vuoti gli importi correnti finché Enel non li rende disponibili.
+In Home, Bolletta e € distinguono le stime con letture incomplete (verde), le stime complete in attesa di fattura (azzurro brina) e gli importi fatturati (blu). In kWh le letture Enel sono blu e la quota proiettata è verde tratteggiata.

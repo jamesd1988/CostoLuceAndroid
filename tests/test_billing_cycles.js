@@ -11,7 +11,8 @@ function fakeElement(tag='div'){
   Object.defineProperty(e,'innerHTML',{get(){return this._inner},set(v){this._inner=v;this.children=(v.includes('labeltext')?[fakeElement('div'),fakeElement('div')]:[])}});
   return e;
 }
-class FixedDate extends Date{constructor(...args){super(...(args.length?args:['2026-11-12T12:00:00+01:00']))}}
+let testNow='2026-11-12T12:00:00+01:00';
+class FixedDate extends Date{constructor(...args){super(...(args.length?args:[testNow]))}}
 const nodes={};
 const getId=id=>nodes[id]??(nodes[id]=fakeElement());
 getId('kwh').value='479';getId('resident').checked=true;
@@ -47,12 +48,13 @@ ctx.setChartMode('kwh');assert.equal(getId('historyChart').children.slice(-4)[0]
 ctx.setMonths(3,11);assert.equal(ctx.billingHistory().find(r=>r.status==='issued').value,127.56,'Changing grouping preserves actual invoices');ctx.setChartMode('bill');groups=JSON.parse(vm.runInContext('JSON.stringify(billingHistory())',ctx)).slice(-4);assert.equal(groups[3].label,'nov–gen');assert.equal(groups[3].years,'2026–2027');assert(groups[3].partial);assert(groups[3].available);assert(Math.abs(groups[3].value-Math.round(vm.runInContext('monthlyCost(100)',ctx)*100)/100)<1e-8,'Future months do not accrue consumption or fixed costs');
 ctx.window.onInvoicesNative([]);ctx.window.onHistoryNative([]);assert.match(getId('historyTotal').textContent,/non disponibile/);assert(getId('historyChart').children.every(c=>c.children[0].children[0].textContent==='—'));
 const december=new Date(2026,11,1,7,22);
+testNow='2026-12-01T07:22:00';
 ctx.setMonths(2,10);
 ctx.window.onHistoryNative([
   {year:2026,month:8,kwh:178,available:true,partial:false},
   {year:2026,month:9,kwh:160,available:true,partial:false},
   {year:2026,month:10,kwh:218.1,available:true,partial:false},
-  {year:2026,month:11,kwh:371.9,available:true,partial:true}
+  {year:2026,month:11,kwh:371.9,available:true,partial:true,lastMeasuredDay:29}
 ]);
 const previous=ctx.billingHistory(december).at(-2);
 assert.equal(previous.label,'ott–nov');
@@ -62,6 +64,27 @@ assert.equal(previous.value,Math.round((ctx.monthlyCost(218.1)+ctx.monthlyCost(3
 assert(!ctx.billingHistory(december).at(-1).available,'Prior readings must not become December actuals');
 assert.equal(ctx.billingHistory(december).at(-3).status,'missing','Older missing bills must not be estimated');
 assert.deepEqual(Array.from(ctx.monthlyEuroHistory(december).slice(-3),r=>r.status),['pending','pending','forecast']);
+const latestColumns=()=>getId('historyChart').children.slice(-4);
+const green=column=>column.className.split(' ').includes('current');
+for(const [mode,count] of [['bill',1],['eur',2]]){
+  ctx.setChartMode(mode);
+  const pending=latestColumns().slice(-1-count,-1);
+  assert(pending.every(column=>green(column)&&!hasPendingTint(column)));
+}
+ctx.setChartMode('kwh');
+assert(latestColumns().slice(-3,-1).every(column=>!green(column)&&!hasPendingTint(column)));
+const updateNovember=(lastMeasuredDay,complete)=>vm.runInContext(
+  "Object.assign(historyRows.at(-1),{partial:false,lastMeasuredDay:"+lastMeasuredDay+",daily:[{day:"+lastMeasuredDay+",complete:"+complete+"}]});renderHistory()",ctx);
+ctx.setChartMode('bill');
+updateNovember(30,false);
+assert(green(latestColumns().at(-2)),'A partial last day must not freeze the estimate');
+updateNovember(30,true);
+assert(hasPendingTint(latestColumns().at(-2)));
+ctx.setChartMode('eur');
+assert(latestColumns().slice(-3,-1).every(hasPendingTint));
+updateNovember(29,true);
+assert(latestColumns().slice(-3,-1).every(green),'The closing day itself must be present');
+vm.runInContext('historyRows.at(-1).partial=true',ctx);
 ctx.window.onInvoicesNative([{from:'2026-10-01',to:'2026-11-30',electricityCents:19000,payableCents:20800}]);
 assert.equal(ctx.billingHistory(december).at(-2).value,190);
 assert.equal(ctx.billingHistory(december).at(-2).status,'issued');
