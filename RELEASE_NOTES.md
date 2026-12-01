@@ -1,4 +1,3 @@
-# Costo Luce 6.24.6
+# Costo Luce 6.24.7
 
-- In Home, il periodo appena concluso mostra una stima provvisoria sui consumi rilevati finché non viene acquisita la fattura Enel.
-- Al cambio di periodo il riepilogo indica le date delle letture usate nella proiezione se provengono dal periodo precedente.
+Nei grafici Bolletta e €, le stime del periodo appena concluso in attesa di fattura sono in azzurro brina. Gli importi fatturati restano blu e le proiezioni del periodo corrente restano tratteggiate.

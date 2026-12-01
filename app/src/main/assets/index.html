@@ -409,6 +409,7 @@
       col.appendChild(track);const name=document.createElement('span');name.textContent=r.label||italianMonth(r.year,r.month).slice(0,3);const year=document.createElement('span');year.textContent=r.years||String(r.year);name.appendChild(year);col.appendChild(name);
       const status=document.createElement('small');
       if(r.status==='pending'){
+        if(r.available)col.className+=' pending-invoice';
         status.textContent=r.available?(r.partial?'Stima parziale':'Stima provvisoria'):'Fattura in attesa';
         col.setAttribute('title',r.available?'Stima sui consumi rilevati con le tariffe salvate, in attesa della fattura Enel.':'Fattura Enel non ancora acquisita e dati insufficienti per la stima.');
       }else status.textContent=!kwhMode?(!r.available?(r.status==='forecast'?(r.projection?'Proiezione assente':'Stima assente'):bill?'Fattura assente':'Non disponibile'):r.status==='issued'?'Fatturata':r.status==='allocated'?'Ripartito':r.projection?'Proiezione':'Stima corrente'+(r.partial?'*':'')):!r.available?(r.projection?'Proiezione assente':'Mancante'):r.projection?'Proiezione':r.partial||r.year===today.getFullYear()&&r.month===today.getMonth()+1?'Parziale':'Completo';col.appendChild(status);el.appendChild(col);
