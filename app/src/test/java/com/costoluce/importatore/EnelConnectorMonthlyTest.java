@@ -54,6 +54,23 @@ public final class EnelConnectorMonthlyTest {
         assertEquals(31,r.monthly.get(1).expectedDays);
     }
 
+    @Test public void historyOnlySyncKeepsPreviousReadingsOutOfCurrentCycle() throws Exception {
+        EnelConnector.Result history=EnelConnector.parseTotal(
+                payload(fullDay("29112026",24)), "01102026", "30112026");
+        history.consumptionAvailable=false;
+        java.util.Calendar december=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Rome"));
+        december.clear();
+        december.set(2026,11,1);
+        EnelConnector.Result result=EnelConnector.forBillingWindow(history,BillingPeriod.select(december,2));
+        assertFalse(result.consumptionAvailable);
+        assertEquals(0,result.kwh,0);
+        assertEquals(0,result.days);
+        assertEquals(6,result.history.get(1).kwh,0);
+        assertTrue(result.history.get(1).daily.get(0).complete);
+        assertEquals(12,result.monthly.get(0).month);
+        assertEquals(1,result.monthly.get(1).month);
+    }
+
     @Test public void yearBoundaryIsGroupedCorrectly() throws Exception {
         JSONObject json=payload(
           "{\"date\":\"31122026\",\"binValues\":[{\"name\":\"H1\",\"value\":1.0}]},"+

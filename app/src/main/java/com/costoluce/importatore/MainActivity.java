@@ -398,11 +398,18 @@ public final class MainActivity extends Activity {
                         if (enelRequestId == requestId && enelBusy) enelStatus(phase, false);
                     });
                 }, pdf->InvoiceDocuments.read(this,pdf),InvoiceStore.forPod(this,credentials.pod),detailYear,detailMonth);
-                if(persistIfValid&&(result.consumptionAvailable||(result.invoiceOutcome!=null&&result.invoiceOutcome.checked)))new EnelCredentialStore(this).save(credentials);
                 String invoiceMessage=InvoiceStore.accept(this,result.invoiceOutcome);
-                CostoLuceWidgetProvider.saveHistory(this,result);
+                boolean historySaved=CostoLuceWidgetProvider.saveHistory(this,result);
+                if(persistIfValid&&(historySaved||result.consumptionAvailable||(result.invoiceOutcome!=null&&result.invoiceOutcome.checked)))new EnelCredentialStore(this).save(credentials);
                 if(!result.consumptionAvailable){
-                    if(!isFinishing())runOnUiThread(()->{if(enelRequestId!=requestId)return;enelBusy=false;deliverInvoices(invoiceMessage);if(web!=null)web.evaluateJavascript("window.onHistoryNative("+CostoLuceWidgetProvider.archive(this).toString()+","+CostoLuceWidgetProvider.prefs(this).getLong("history_at",0L)+");",null);enelStatus(invoiceMessage+" Consumi correnti non disponibili: letture precedenti conservate.",false);});return;
+                    if(!isFinishing())runOnUiThread(()->{
+                        if(enelRequestId!=requestId)return;
+                        enelBusy=false;
+                        deliverInvoices(invoiceMessage);
+                        if(web!=null)web.evaluateJavascript("window.onHistoryNative("+CostoLuceWidgetProvider.archive(this)+","+CostoLuceWidgetProvider.prefs(this).getLong("history_at",0L)+","+historySaved+");",null);
+                        enelStatus(historySaved?"Storico consumi aggiornato. Enel non ha ancora restituito letture per il periodo corrente.":invoiceMessage+" Consumi non acquisiti. Le letture già salvate sono conservate.",false);
+                    });
+                    return;
                 }
                 // Keep the Home widget and the in-app consumption summary in sync
                 // when the user already configured the widget with tariff data.

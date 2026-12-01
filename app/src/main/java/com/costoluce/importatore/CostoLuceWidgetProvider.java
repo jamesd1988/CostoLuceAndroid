@@ -113,12 +113,13 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
                 period.toString(), rows.toString(), partial);
     }
 
-    static void saveHistory(Context context, EnelConnector.Result result) throws JSONException {
-        if (result != null && !result.history.isEmpty() && result.history.size() <= 24) {
-            prefs(context).edit().putString("history_json", HistoryMonths.merge(prefs(context).getString("history_json","[]"),HistoryMonths.serialize(result.history)).toString())
-                    .putLong("history_at",System.currentTimeMillis()).commit();
-            refresh(context);
-        }
+    static boolean saveHistory(Context context, EnelConnector.Result result) throws JSONException {
+        if (result == null || result.history.size() > 24 || result.history.stream().noneMatch(month -> month.hourSamples > 0)) return false;
+        SharedPreferences store=prefs(context);
+        boolean saved=store.edit().putString("history_json",HistoryMonths.merge(store.getString("history_json","[]"),HistoryMonths.serialize(result.history)).toString())
+                .putLong("history_at",System.currentTimeMillis()).commit();
+        if(saved)refresh(context);
+        return saved;
     }
     static org.json.JSONArray history(Context context) { return history(context,4); }
     static org.json.JSONArray archive(Context context) { return history(context,0); }
@@ -830,7 +831,7 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_refresh, refreshPending);
         views.setOnClickPendingIntent(R.id.widget_status, refreshPending);
         boolean chart = !spec.unified() && p.getInt("page_"+widgetId,0)==1;
-        views.setTextViewText(R.id.widget_brand,chart?"Consumi ultimi 4 mesi":"COSTO LUCE · v6.24.7");
+        views.setTextViewText(R.id.widget_brand,chart?"Consumi ultimi 4 mesi":"COSTO LUCE · v6.24.8");
         views.setViewVisibility(R.id.widget_units,chart?android.view.View.VISIBLE:android.view.View.GONE);
         views.setViewVisibility(R.id.widget_refresh,chart?android.view.View.GONE:android.view.View.VISIBLE);
         String selectedMode=chartMode(context);

@@ -40,9 +40,12 @@ public final class WidgetUpdateJobService extends JobService {
                     CostoLuceWidgetProvider.setRefreshStatus(this, label, true);
                 },pdf->InvoiceDocuments.read(this,pdf),InvoiceStore.forPod(this,credentials.pod));
                 String invoiceMessage=InvoiceStore.accept(this,result.invoiceOutcome);
-                if(!result.consumptionAvailable){if(!stopped.get())CostoLuceWidgetProvider.setRefreshStatus(this,invoiceMessage+" Consumi invariati.",false);return;}
-                // History includes measured zeros even when billing has no positive total.
-                CostoLuceWidgetProvider.saveHistory(this,result);
+                // History includes measured zeros and can be retrieved before the new cycle has data.
+                boolean historySaved=CostoLuceWidgetProvider.saveHistory(this,result);
+                if(!result.consumptionAvailable){
+                    if(!stopped.get())CostoLuceWidgetProvider.setRefreshStatus(this,historySaved?"Storico aggiornato. Consumi correnti non disponibili.":invoiceMessage+" Consumi invariati.",false);
+                    return;
+                }
                 if (result.kwh <= 0)
                     throw new IllegalStateException("Non sono disponibili kWh positivi nel periodo scelto.");
                 if (!stopped.get() && !Thread.currentThread().isInterrupted()) {

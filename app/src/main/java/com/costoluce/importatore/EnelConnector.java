@@ -178,9 +178,13 @@ public final class EnelConnector {
                 Result detail=readRange(credentials,requested[0],requested[1],deadline);
                 for(MonthUsage month:detail.monthly)archive.put(month.year*100+month.month,month);
             }
+            // A first synchronization may have invoices but no readings in the new billing window.
+            // Leave time for the history request even when the invoice archive has to be rebuilt.
+            long invoiceDeadline=extended&&!billing.consumptionAvailable
+                    ?deadline-Math.max(0,deadline-System.nanoTime())/2:deadline;
             EnelInvoices.Outcome invoiceOutcome=documents==null?null:EnelInvoices.fetch(credentials,
-                (address,form,limit)->requestBytes(address,form,deadline,limit),documents,cachedInvoices,deadline,progress);
-            if(extended&&billing.consumptionAvailable){
+                (address,form,limit)->requestBytes(address,form,invoiceDeadline,limit),documents,cachedInvoices,invoiceDeadline,progress);
+            if(extended){
                 final TimeZone zone=TimeZone.getTimeZone("Europe/Rome");
                 SimpleDateFormat format=new SimpleDateFormat("ddMMyyyy",Locale.ITALY);format.setTimeZone(zone);
                 Calendar earliest=Calendar.getInstance(zone),end=Calendar.getInstance(zone);

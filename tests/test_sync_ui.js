@@ -14,6 +14,11 @@ w.onEnelStatus('Terminata',true,false);b.click();w.onEnelConsumption({syncResult
 w.onEnelConsumption({valid:true});assert.equal(elements.historyUpdated.textContent,success);
 w.onEnelConsumption({syncResult:true,valid:false,syncedAt:1900000000000});assert.equal(r.dataset.state,'error');assert.equal(elements.historyUpdated.textContent,success);
 b.click();w.onEnelStatus('Collega account',false,false);assert.equal(b.disabled,false);assert.equal(imports,3);
+b.click();w.onHistoryNative([{kwh:12}],1900000000000,true);
+assert.notEqual(elements.historyUpdated.textContent,success);
+assert.equal(b.disabled,true);
+w.onEnelStatus('Storico consumi aggiornato. Consumi correnti non disponibili.',false,false);
+assert.equal(b.disabled,false);assert.equal(history[0].kwh,12);
 const html=fs.readFileSync('app/src/main/assets/index.html','utf8');assert(html.indexOf('id="homeSync"')<html.indexOf('class="card result"'));assert.equal((html.match(/id="homeRefresh"/g)||[]).length,1);assert(!html.includes('<div class="chart-footer">'));
 const native=fs.readFileSync('app/src/main/java/com/costoluce/importatore/MainActivity.java','utf8');assert(native.includes('+ enelBusy +'));assert(native.includes('detail.put("syncResult",true)'));
 console.log('PASS synchronization lifecycle: busy guard, success, partial history, failure/retry, rejected data, configuration, independent placement');

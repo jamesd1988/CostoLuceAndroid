@@ -26,10 +26,10 @@
     kind=error?'error':busy?'loading':'info';render(message);
   };
   const oldHistory=window.onHistoryNative;
-  window.onHistoryNative=function(rows,at){
+  window.onHistoryNative=function(rows,at,historySync){
     oldHistory(rows,at);
-    // Initial restore only. A failed/partial attempt must not replace the last successful time.
-    if(!lastAt&&!busy&&kind==='idle'&&Number(at)>0)lastAt=Number(at);
+    // Only a confirmed history sync or the initial archive restore can update this timestamp.
+    if((historySync===true||(!lastAt&&!busy&&kind==='idle'))&&Number(at)>lastAt)lastAt=Number(at);
     render(el('homeStatus').hidden?'':el('homeStatus').textContent);
   };
   const oldConsumption=window.onEnelConsumption;
