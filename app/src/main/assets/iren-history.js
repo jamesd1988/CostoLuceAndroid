@@ -15,17 +15,17 @@
             if (!period || !valid(row.kwh)) continue;
             const current = period.year * 12 + period.month === now;
             months.set(row.month,{...period,kwh:row.kwh,available:true,
-                reading:row.type,partial:current || row.type !== 'Reale',daily:[]});
+                source:'iren',reading:row.type,partial:current || row.type !== 'Reale',daily:[]});
         }
         for (const row of snapshot.daily || []) {
             if (typeof row.date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(row.date) || !valid(row.kwh)) continue;
             const key = row.date.slice(0,7), period = readMonth(key), day = Number(row.date.slice(8));
             if (!period || day < 1 || day > new Date(period.year,period.month,0).getDate()) continue;
             if (period.year * 12 + period.month === now && day > today.getDate()) continue;
-            if (!months.has(key)) months.set(key,{...period,kwh:0,available:true,partial:true,dailyOnly:true,daily:[]});
+            if (!months.has(key)) months.set(key,{...period,kwh:0,available:true,source:'iren',partial:true,dailyOnly:true,daily:[]});
             const month = months.get(key);
             if (month.daily.some(entry=>entry.day===day)) continue;
-            month.daily.push({day,kwh:row.kwh,source:'iren',complete:false});
+            month.daily.push({day,kwh:row.kwh,source:'iren',published:true,complete:false});
             if (month.dailyOnly) month.kwh += row.kwh;
         }
         const archive = (snapshot.invoices || []).flatMap(row => {

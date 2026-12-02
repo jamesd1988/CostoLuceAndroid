@@ -19,6 +19,66 @@
     let monthlyTabOpened = false;
     let dailyTabOpened = false;
     let nextRequestedAfter = 0;
+    let requestedWeek = '';
+    let calendarOperationAt = 0;
+    const monthNames = new Map();
+    for (const language of ['it','en']) {
+        for (const format of ['long','short']) {
+            const formatter = new Intl.DateTimeFormat(language,{month:format,timeZone:'UTC'});
+            for (let month=0;month<12;month++) {
+                monthNames.set(normalize(formatter.format(new Date(Date.UTC(2026,month,1)))).replace(/\.$/,''),month+1);
+            }
+        }
+    }
+
+    function calendarDate(label) {
+        const text=normalize(label).replace(/[,]/g,'').replace(/\./g,'');
+        const numeric=text.match(/^(\d{1,2})[/-](\d{1,2})[/-](20\d{2})$/);
+        const iso=text.match(/^(20\d{2})-(\d{2})-(\d{2})$/);
+        if(iso)return new Date(Date.UTC(Number(iso[1]),Number(iso[2])-1,Number(iso[3])));
+        if(numeric)return new Date(Date.UTC(Number(numeric[3]),Number(numeric[2])-1,Number(numeric[1])));
+        const dayFirst=text.match(/\b(\d{1,2}) ([a-zàèé]+) (20\d{2})$/);
+        const monthFirst=text.match(/\b([a-zàèé]+) (\d{1,2}) (20\d{2})$/);
+        const match=dayFirst||monthFirst;
+        if(!match)return null;
+        const month=monthNames.get(dayFirst?match[2]:match[1]);
+        return month?new Date(Date.UTC(Number(match[3]),month-1,Number(dayFirst?match[1]:match[2]))):null;
+    }
+
+    function previousWeek(data) {
+        if (!data.dailyWeek || data.dailyLoading) return false;
+        const target = new Date(data.dailyWeek+'T00:00:00Z');
+        if (!Number.isFinite(target.getTime())) return false;
+        target.setUTCDate(target.getUTCDate()-7);
+        const key=target.toISOString().slice(0,10);
+        if (requestedWeek===key) return false;
+        const calendar=document.querySelector('mat-datepicker-content mat-calendar');
+        if (!visible(calendar)) {
+            const open=Array.from(document.querySelectorAll('iren-ar-smart-meter mat-datepicker-toggle button')).find(visible);
+            if(open&&Date.now()-calendarOperationAt>500){calendarOperationAt=Date.now();open.click();}
+            return false;
+        }
+        const entries=Array.from(calendar.querySelectorAll('button.mat-calendar-body-cell,[role="gridcell"][aria-label]'))
+            .map(node=>({node,date:calendarDate(node.getAttribute('aria-label'))})).filter(entry=>entry.date);
+        const found=entries.find(entry=>entry.date.getTime()===target.getTime());
+        if(found){
+            if(found.node.disabled||found.node.getAttribute('aria-disabled')==='true'||found.node.classList.contains('mat-calendar-body-disabled')){
+                calendar.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+                return true;
+            }
+            requestedWeek=key;
+            found.node.click();
+            return false;
+        }
+        if(!entries.length)return false;
+        const first=entries[0].date;
+        const relation=(target.getUTCFullYear()-first.getUTCFullYear())*12+target.getUTCMonth()-first.getUTCMonth();
+        if(relation===0)return false;
+        const control=calendar.querySelector(relation<0?'.mat-calendar-previous-button':'.mat-calendar-next-button');
+        if(control?.disabled||control?.getAttribute('aria-disabled')==='true')return relation<0;
+        if(visible(control)&&Date.now()-calendarOperationAt>500){calendarOperationAt=Date.now();control.click();}
+        return false;
+    }
 
     function loginForm() {
         const email = document.querySelector('#email-o-username');
@@ -87,7 +147,8 @@
                 dailyTabOpened = true;
                 if (daily.getAttribute('aria-selected') !== 'true') daily.click();
             }
-            return {state:'consumption', supply:path.slice(contractPrefix.length), dailyAvailable: Boolean(daily), data};
+            const dailyHistoryComplete = Boolean(daily&&previousWeek(data));
+            return {state:'consumption', supply:path.slice(contractPrefix.length), dailyAvailable: Boolean(daily), dailyHistoryComplete,data};
         }
         return {state: path.startsWith(area) || path === '/area-riservata' ? 'signed-in' : 'waiting'};
     };

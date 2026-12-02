@@ -11,7 +11,7 @@ function calculateCurrentBillProjection(today,kwhOnly=false){
   const price=kwhOnly?()=>({total:0,variable:0,fixed:0}):k=>calculateCosts(k,1,byId('resident').checked?taxableMonthly(k):k,1);
   const result=window.BillProjection.calculate({rows:historyRows,period:selectedPeriod(months,today),today,price});
   if(!result.available&&irenSelected){
-    const reason=result.code==='recent_days'?'Servono almeno 7 giorni consecutivi con letture complete IREN.':result.reason.replace(/Enel/g,'IREN');
+    const reason=result.code==='recent_days'?'Servono 7 giorni consecutivi con consumi giornalieri pubblicati da IrenYou.':result.reason.replace(/Enel/g,'IREN');
     return {...result,reason};
   }
   return kwhOnly&&result.available?{...result,value:null,variable:null,fixed:null}:result;
@@ -26,7 +26,7 @@ function renderSummaryProjection(today=new Date()){
   const periodStart=new Date(first.year,first.month-1,1);
   const usesEarlierReadings=usage.available&&new Date(usage.sampleFrom+'T12:00:00')<periodStart;
   const sample=usesEarlierReadings?' · letture dal '+projectionDate(usage.sampleFrom)+' al '+projectionDate(usage.sampleTo):'';
-  const base=usage.available?'Proiezione al '+projectionDate(usage.to)+' · media di '+usage.sampleDays+' giorni completi'+sample+'.':(irenSelected?'Proiezione consumi non disponibile: ':'Proiezione non disponibile: ')+usage.reason;
+  const base=usage.available?'Proiezione al '+projectionDate(usage.to)+' · media di '+usage.sampleDays+(irenSelected?' giorni pubblicati':' giorni completi')+sample+'.':(irenSelected?'Proiezione consumi non disponibile: ':'Proiezione non disponibile: ')+usage.reason;
   byId('summaryProjectionHint').textContent=base+(usage.available&&!result.available?' '+result.reason:'');
   byId('summaryProjection').setAttribute('title',result.available?'Bolletta prevista a fine periodo, canone TV separato.':result.reason);
   return result;
@@ -90,7 +90,7 @@ function renderProjectionControls(bill,rows){
   if(!lastBillProjection)lastBillProjection=calculateCurrentBillProjection(new Date(),chartMode==='kwh');
   const result=lastBillProjection,projected=billProjectionEnabled,last=latestRecordedConsumptionDate();
   const missingDays=projected&&!result.available&&result.code==='recent_days';
-  byId('billProjectionState').textContent=projected?(result.available?(bill?'Proiezione fattura completa basata sugli ultimi 7 giorni rilevati':'Proiezione mensile basata sugli ultimi 7 giorni rilevati'):missingDays?(irenSelected?'Proiezione in attesa di 7 giorni completi':'Proiezione non disponibile: aspettare 7 giorni rilevati'):result.code==='rates'?result.reason:'Proiezione non disponibile'):'Stima bolletta al '+(last?new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'}).format(last):'—');
+  byId('billProjectionState').textContent=projected?(result.available?(bill?'Proiezione fattura completa basata sugli ultimi 7 giorni rilevati':'Proiezione mensile basata sugli ultimi 7 giorni rilevati'):missingDays?(irenSelected?'Proiezione in attesa di 7 giorni pubblicati':'Proiezione non disponibile: aspettare 7 giorni rilevati'):result.code==='rates'?result.reason:'Proiezione non disponibile'):'Stima bolletta al '+(last?new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'}).format(last):'—');
   const hint=byId('billProjectionHint');hint.hidden=projected?(result.available||missingDays||result.code==='rates'):Boolean(last);
   hint.textContent=projected?(result.available?'':result.reason):(last?'':'Premi Aggiorna per acquisire l’ultimo giorno rilevato.');
   byId('billProjectionState').setAttribute('title',projected&&result.available?'Proiezione al '+projectionDate(result.to)+'. Riferimento: '+projectionDate(result.sampleFrom)+' – '+projectionDate(result.sampleTo)+'. Canone TV separato.':'');

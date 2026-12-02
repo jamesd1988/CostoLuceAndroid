@@ -13,7 +13,7 @@
     if(reason){records.clear();recordedKwh=0;}
     const days=[];for(let day=1;day<=count;day++){
       const future=key===current&&day>today.getDate(),record=records.get(day),available=!future&&Boolean(record);
-      days.push({day,kwh:available?record.kwh:null,status:future?'future':!available?'missing':record.complete===true&&(key!==current||day<today.getDate())?'complete':'partial'});
+      days.push({day,kwh:available?record.kwh:null,status:future?'future':!available?'missing':(record.complete===true||record.source==='iren'&&record.published===true)&&(key!==current||day<today.getDate())?'complete':'partial'});
     }
     const monthKwh=source&&source.available&&Number.isFinite(source.kwh)&&source.kwh>=0?source.kwh:null;
     const canProject=!reason&&(monthKwh===null||records.size>0&&Math.abs(monthKwh-recordedKwh)<=.02);

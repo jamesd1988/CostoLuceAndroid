@@ -9,13 +9,16 @@ function closeMonthDaily(){
   if(byId('page-daily').hidden)return false;
   showView('home');if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>window.scrollTo(0,dailyOriginY));return true;
 }
+function oldestDailyMonth(current){
+  return irenSelected?Math.min(current,...historyRows.filter(row=>row.available).map(row=>row.year*12+row.month-1)):current-23;
+}
 function moveDailyMonth(direction){
   if(!dailySelection)return;const now=new Date(),current=now.getFullYear()*12+now.getMonth(),index=dailySelection.year*12+dailySelection.month-1+direction;
-  if(index>current||index<current-23)return;dailySelection={year:Math.floor(index/12),month:index%12+1};dailySelectedDay=0;dailyKeepScroll=false;renderDailyMonth();
+  if(index>current||index<oldestDailyMonth(current))return;dailySelection={year:Math.floor(index/12),month:index%12+1};dailySelectedDay=0;dailyKeepScroll=false;renderDailyMonth();
 }
 function selectDailyDay(day){const focused=byId('dailyChart').contains(document.activeElement);dailySelectedDay=day;dailyKeepScroll=true;renderDailyMonth();if(focused)byId('dailyChart').children[day-1]&&byId('dailyChart').children[day-1].focus({preventScroll:true});}
 function scrollDailyDays(direction){byId('dailyViewport').scrollBy({left:direction*byId('dailyViewport').clientWidth*.8,behavior:'smooth'});}
-function dailyStatus(status){return status==='complete'?'Lettura completa':status==='partial'?'Lettura parziale / copertura oraria non confermata':status==='future'?'Giorno non ancora iniziato':'Lettura mancante';}
+function dailyStatus(status){return status==='complete'?(irenSelected?'Totale giornaliero IREN':'Lettura completa'):status==='partial'?'Lettura parziale / copertura oraria non confermata':status==='future'?'Giorno non ancora iniziato':'Lettura mancante';}
 function dailyValue(entry){return entry.kwh===null?'—':(entry.status==='projected'?'≈ ':'')+decimal(entry.kwh,2);}
 function dailyEntryStatus(entry){
   if(entry.status!=='projected')return dailyStatus(entry.status);
@@ -30,7 +33,7 @@ function renderDailyMonth(){
   byId('dailyCoverage').textContent=data.availableDays+' / '+data.days.length;byId('dailyWarning').textContent=data.reason;byId('dailyWarning').hidden=!data.reason;
   byId('dailyRecorded').textContent=data.availableDays?'Somma letture giornaliere: '+decimal(data.recordedKwh,2)+' kWh.':'Nessuna lettura giornaliera acquisita.';
   byId('dailyRefresh').href=irenSelected?'costoluce://iren-sync':'costoluce://enel-month?year='+year+'&month='+month;
-  const current=today.getFullYear()*12+today.getMonth(),index=year*12+month-1;byId('dailyPrevious').disabled=index<=current-23;byId('dailyNext').disabled=index>=current;
+  const current=today.getFullYear()*12+today.getMonth(),index=year*12+month-1;byId('dailyPrevious').disabled=index<=oldestDailyMonth(current);byId('dailyNext').disabled=index>=current;
   const projected=billProjectionEnabled?window.DailyUsage.withProjection(data,historyRows,today,window.BillProjection):null;
   const days=projected?projected.days:data.days;
   byId('dailyProjectionToggle').checked=billProjectionEnabled;

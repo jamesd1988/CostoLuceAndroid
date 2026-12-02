@@ -102,7 +102,7 @@
             const id = typeof row.nome === 'string' ? row.nome : '';
             if (issued && amount !== null && id.length > 0 && id.length <= 64) bills.push({id, issued, amount});
         }
-        return bills.slice(0, 60);
+        return bills;
     }
 
     if (typeof module !== 'undefined' && module.exports) {
@@ -112,7 +112,8 @@
 
     const snapshot = {};
     const invoicesById = new Map();
-    const parsers = { monthly: payload => normalizeMonthly(payload, 24), daily: normalizeDaily, bill: normalizeBill, invoices: normalizeInvoices };
+    const daysByDate = new Map();
+    const parsers = { monthly: payload => normalizeMonthly(payload, Infinity), daily: normalizeDaily, bill: normalizeBill, invoices: normalizeInvoices };
     const latestRequest = {};
     const nativeOpen = XMLHttpRequest.prototype.open;
     const nativeSend = XMLHttpRequest.prototype.send;
@@ -138,15 +139,29 @@
             const request = (latestRequest[kind] || 0) + 1;
             latestRequest[kind] = request;
             if (kind === 'invoices') snapshot.archiveLoading = true;
+            else if (kind === 'daily') snapshot.dailyLoading = true;
             else delete snapshot[kind];
             this.addEventListener('loadend', () => {
                 if (latestRequest[kind] !== request) return;
                 if (kind === 'invoices') snapshot.archiveLoading = false;
+                if (kind === 'daily') snapshot.dailyLoading = false;
                 if (this.status < 200 || this.status >= 300
                     || responseKind(this.responseURL, kind === 'invoices' ? 'POST' : 'GET') !== kind) return;
                 if (!matchesSupply(kind,url)) return;
                 try {
                     const payload = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
+                    if (kind === 'daily') {
+                        const week = url.searchParams.get('startDate');
+                        if (/^20\d{2}-\d{1,2}-\d{1,2}$/.test(week || '')) {
+                            const [year, month, day] = week.split('-').map(Number);
+                            snapshot.dailyWeek = new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10);
+                        }
+                        if (payload?.status?.codice === '000') {
+                            for (const day of normalizeDaily(payload)) daysByDate.set(day.date, day);
+                            snapshot.daily = Array.from(daysByDate.values());
+                        }
+                        return;
+                    }
                     if (kind !== 'invoices') {
                         snapshot[kind] = parsers[kind](payload);
                         return;

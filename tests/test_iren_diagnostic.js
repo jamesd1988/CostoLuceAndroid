@@ -129,6 +129,7 @@ let cards = [gas, light];
 let dailyClicks = 0;
 let nextPageClicks = 0;
 let archiveControls = [];
+let weekCalendar = null;
 const dailyTab = new NodeFixture('Dettaglio consumi');
 dailyTab.click = () => dailyClicks++;
 const otherTab = new NodeFixture('Consumi');
@@ -138,7 +139,7 @@ const monthlyTab = new NodeFixture('Storico consumi');
 monthlyTab['aria-selected'] = 'true';
 const fakeDom = {
     addEventListener: (event, listener) => { clickListener = listener; },
-    querySelector: selector => selector === '#password' ? password : email,
+    querySelector: selector => selector === 'mat-datepicker-content mat-calendar' ? weekCalendar : selector === '#password' ? password : email,
     querySelectorAll: selector => selector === '[role="tab"]' ? [otherTab, monthlyTab, dailyTab] : selector==='button' ? archiveControls : cards
 };
 let autoData = {monthly:[{month:'2026-10',kwh:123}]};
@@ -146,7 +147,7 @@ const autoWindow = {costoLuceIrenSnapshot: () => JSON.stringify(autoData)};
 autoWindow.top = autoWindow;
 vm.runInNewContext(autoSource, {
     window: autoWindow, location: autoLocation, document: fakeDom, HTMLInputElement: InputFixture,
-    Event, Element: NodeFixture, setTimeout: fn => fn()
+    Event, KeyboardEvent: Event, Element: NodeFixture, setTimeout: fn => fn()
 });
 assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'login');
 assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid', 'fixture-secret'), true);
@@ -160,6 +161,23 @@ cards = [gas, light];
 assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'contracts');
 assert.equal(autoWindow.costoLuceIrenStep('consumption').supply, 'test-fixture');
 assert.equal(dailyClicks, 1);
+const priorWeek=new NodeFixture();
+priorWeek.classList={contains:()=>false};
+priorWeek['aria-label']='lunedì 16 novembre 2026';
+let weekClicks=0;
+priorWeek.click=()=>{weekClicks++;};
+weekCalendar=new NodeFixture();
+weekCalendar.querySelectorAll=()=>[priorWeek];
+weekCalendar.dispatchEvent=()=>{};
+autoData={dailyWeek:'2026-11-23',dailyLoading:false};
+assert.equal(autoWindow.costoLuceIrenStep('consumption').dailyHistoryComplete,false);
+assert.equal(weekClicks,1);
+assert.equal(autoWindow.costoLuceIrenStep('consumption').dailyHistoryComplete,false);
+assert.equal(weekClicks,1);
+autoData.dailyWeek='2026-11-16';
+priorWeek['aria-label']='lunedì 9 novembre 2026';
+priorWeek.disabled=true;
+assert.equal(autoWindow.costoLuceIrenStep('consumption').dailyHistoryComplete,true);
 assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid', 'fixture-secret'), false);
 autoLocation.pathname = '/area-riservata/spese';
 const moreBills = new NodeFixture('Vedi di più');
@@ -187,4 +205,12 @@ assert.equal(adapted.history[0].kwh,123.5);
 assert.equal(adapted.archive[0].status,'issued-date');
 assert.equal(adapted.archive[0].value,131.13);
 assert.equal(build(adapted.history,2026,11,desktopNow).days[22].kwh,9);
-assert.equal(readReference(adapted.history,desktopNow).available,false);
+assert.equal(readReference(adapted.history,desktopNow).available,true);
+const {calculate}=require('../app/src/main/assets/projection');
+const forecast=calculate({rows:adapted.history,period:[{year:2026,month:12}],today:desktopNow,price:kwh=>({total:6+.3*kwh,variable:.3*kwh,fixed:6})});
+assert.equal(forecast.available,true);
+assert.equal(forecast.kwh,279);
+assert.equal(forecast.value,89.7);
+assert.equal(forecast.observedKwh,0);
+const missingDay=adapted.history.map(row=>({...row,daily:row.daily.filter(entry=>entry.day!==25)}));
+assert.equal(readReference(missingDay,desktopNow).available,false);

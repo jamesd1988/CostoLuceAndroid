@@ -27,3 +27,14 @@ vm.runInContext('historyRows[2].daily.forEach(d=>d.complete=d.day>=8)',ctx);asse
 assert(html.indexOf('id="enelCheck"')>html.indexOf('id="page-settings"'));
 const consumption=html.slice(html.indexOf('id="page-consumption"'),html.indexOf('id="page-rates"'));assert(!consumption.includes('id="kwh"'));assert(!consumption.includes('id="monthlyRows"'));assert(consumption.includes('consumptionProjectionToggle'));
 console.log('PASS consumption details: monthly/bimonthly/quarterly forecast parity, monthly excise, all fixed/variable/VAT rows, actual input preserved, insufficient week and relocated controls');
+
+ctx.today=new Date(2026,11,2,12);
+ctx.rows=[{year:2026,month:11,kwh:278,available:true,partial:false,source:'iren'}];
+vm.runInContext("irenSelected=true;irenPriceReady=true;setMonths(1,12);historyRows=rows;byId('kwh').value='';billProjectionEnabled=false",ctx);
+const irenFallback=vm.runInContext('consumptionDetailModel(today)',ctx);
+assert(irenFallback.available);
+assert.equal(irenFallback.kwh,278);
+assert.match(irenFallback.scope,/novembre 2026/);
+assert.equal(irenFallback.value,vm.runInContext('monthlyCost(278)',ctx));
+assert.match(irenFallback.hint,/periodo in corso è ancora senza letture/);
+assert.equal(get('kwh').value,'');

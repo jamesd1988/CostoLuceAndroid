@@ -38,7 +38,8 @@ final class IrenStore {
         for (String section : new String[]{"monthly", "daily", "invoices"}) {
             JSONArray rows = incoming.optJSONArray(section);
             if (rows == null || rows.length() == 0) continue;
-            snapshot.put(section, "invoices".equals(section) ? mergeInvoices(snapshot.optJSONArray(section), rows) : rows);
+            String key = "monthly".equals(section) ? "month" : "daily".equals(section) ? "date" : "id";
+            snapshot.put(section, mergeRows(snapshot.optJSONArray(section), rows, key));
             snapshot.put("view", section);
             receivedData = true;
         }
@@ -52,18 +53,18 @@ final class IrenStore {
         return receivedData;
     }
 
-    private static JSONArray mergeInvoices(JSONArray previous, JSONArray latest) {
-        java.util.Map<String, JSONObject> invoices = new java.util.LinkedHashMap<>();
+    private static JSONArray mergeRows(JSONArray previous, JSONArray latest, String rowKey) {
+        java.util.Map<String, JSONObject> rows = new java.util.LinkedHashMap<>();
         for (JSONArray group : new JSONArray[]{previous, latest}) {
             if (group == null) continue;
             for (int i = 0; i < group.length(); i++) {
-                JSONObject invoice = group.optJSONObject(i);
-                if (invoice == null) continue;
-                String id = invoice.optString("id");
-                if (!id.isEmpty()) invoices.put(id, invoice);
+                JSONObject row = group.optJSONObject(i);
+                if (row == null) continue;
+                String id = row.optString(rowKey);
+                if (!id.isEmpty()) rows.put(id, row);
             }
         }
-        return new JSONArray(invoices.values());
+        return new JSONArray(rows.values());
     }
 
     static EnelCredentialStore credentials(Context context) {

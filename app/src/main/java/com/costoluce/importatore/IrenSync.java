@@ -34,7 +34,7 @@ final class IrenSync {
     private static final String HOST = "clienti.irenyou.gruppoiren.it";
     private static final String ORIGIN = "https://" + HOST;
     private static final String AREA = "/area-riservata/";
-    private static final long TIMEOUT = 100_000;
+    private static final long TIMEOUT = 300_000;
     private final Handler timer = new Handler(android.os.Looper.getMainLooper());
     private final JSONObject incoming = new JSONObject();
     private WebView portal;
@@ -50,6 +50,10 @@ final class IrenSync {
     private long started;
     private long onContract;
     private long onBills;
+    private long historyProgressAt;
+    private String lastWeek = "";
+    private int archivePages;
+    private String historyNote = "";
 
     IrenSync(MainActivity host, FrameLayout container) {
         this.host = host;
@@ -182,6 +186,7 @@ final class IrenSync {
         long now = SystemClock.elapsedRealtime();
         if (isFirstPoll) {
             onContract = now;
+            historyProgressAt = now;
             progress("Lettura dei consumi IREN…", false);
         }
         incoming.put("supply", update.getString("supply"));
@@ -192,7 +197,17 @@ final class IrenSync {
         boolean hasDaily = data != null && data.optJSONArray("daily") != null;
         if (now - onContract > 10_000) stage = "daily";
         if (!hasMonthly && now - onContract < 20_000) return;
-        if (update.optBoolean("dailyAvailable") && !hasDaily && now - onContract < 30_000) return;
+        String week = data == null ? "" : data.optString("dailyWeek");
+        if (!week.isEmpty() && !week.equals(lastWeek)) {
+            lastWeek = week;
+            historyProgressAt = now;
+            progress("Storico consumi IREN · settimana dal " + week + "…", false);
+        }
+        if (update.optBoolean("dailyAvailable") && !update.optBoolean("dailyHistoryComplete")) {
+            if (now - historyProgressAt < 25_000 && now - started < 240_000) return;
+            historyNote = hasDaily ? "Storico giornaliero recuperato fino all’ultima settimana raggiunta."
+                    : "Dettaglio giornaliero IREN non disponibile.";
+        }
         if (multipleSupplies) {
             complete("Per più forniture luce vengono aggiornati i consumi della fornitura selezionata.");
             return;
@@ -206,10 +221,16 @@ final class IrenSync {
     private void readBills(JSONObject update) throws JSONException {
         JSONObject data = update.optJSONObject("data");
         copy(data, "invoices");
+        int pages = data == null ? 0 : data.optInt("archivePages");
+        if (pages > archivePages) {
+            archivePages = pages;
+            onBills = SystemClock.elapsedRealtime();
+            progress("Lettura delle bollette emesse · pagina " + pages + "…", false);
+        }
         if (update.optBoolean("archiveComplete")) {
-            complete("");
+            complete(historyNote);
         } else if (SystemClock.elapsedRealtime() - onBills > 35_000) {
-            complete("Archivio fatture IREN aggiornato solo in parte.");
+            complete((historyNote + " Archivio fatture IREN aggiornato solo in parte.").trim());
         }
     }
 

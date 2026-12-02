@@ -1,3 +1,3 @@
-# Costo Luce 6.24.17
+# Costo Luce 6.24.18
 
-L’archivio IREN scorre le pagine delle bollette luce e conserva le fatture già acquisite. Il riepilogo indica quanti mesi, giorni e fatture sono stati ricevuti da IrenYou. La lettura dei kWh verifica l’identificativo della fornitura e la proiezione consumi è indipendente dalle tariffe.
+La proiezione IREN usa sette totali giornalieri consecutivi pubblicati da IrenYou, anche se il periodo corrente è appena iniziato. In Consumi, quando il periodo corrente è senza letture, è disponibile il dettaglio del costo stimato per l’ultimo mese con letture. Aggiorna importa i mesi disponibili, scorre all’indietro nel calendario dei consumi e conserva lo storico già acquisito.

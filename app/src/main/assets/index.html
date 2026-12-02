@@ -299,7 +299,7 @@
   function monthlyHistory(today=new Date()){
     const current=today.getFullYear()*12+today.getMonth();
     const indices=historyRows.filter(r=>Number.isInteger(r.year)&&Number.isInteger(r.month)&&r.month>=1&&r.month<=12).map(r=>r.year*12+r.month-1).filter(i=>i<=current);
-    const first=Math.max(current-23,Math.min(current-12,...indices)),rows=[];
+    const first=Math.max(irenSelected?2000*12:current-23,Math.min(current-12,...indices)),rows=[];
     for(let index=first;index<=current;index++){const year=Math.floor(index/12),month=index%12+1;rows.push(historyRows.find(r=>r.year===year&&r.month===month)||{year,month,available:false,partial:index===current})}
     return rows;
   }

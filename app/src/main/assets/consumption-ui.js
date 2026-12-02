@@ -4,11 +4,24 @@ function consumptionDetailModel(today=new Date()){
   if(irenSelected&&!irenPriceReady)return {available:false,projected,reason:'Conferma le tariffe IREN per stimare il costo.'};
   if(projected){
     const forecast=calculateCurrentBillProjection(today);
-    if(!forecast.available)return {available:false,projected,reason:forecast.code==='recent_days'?'Proiezione non disponibile: aspettare 7 giorni rilevati.':forecast.reason};
+    if(!forecast.available)return {available:false,projected,reason:forecast.code==='recent_days'&&!irenSelected?'Proiezione non disponibile: aspettare 7 giorni rilevati.':forecast.reason};
     const tax=forecast.monthly.reduce((sum,row)=>sum+(byId('resident').checked?taxableMonthly(row.kwh):row.kwh),0);
-    return {available:true,projected,kwh:forecast.kwh,tax,parts:calculateCosts(forecast.kwh,months,tax,months),value:forecast.value,scope:'Fine periodo · '+projectionDate(forecast.to),hint:'Media degli ultimi 7 giorni rilevati. Costi completi; canone TV separato.'};
+    return {available:true,projected,kwh:forecast.kwh,tax,parts:calculateCosts(forecast.kwh,months,tax,months),value:forecast.value,scope:'Fine periodo · '+projectionDate(forecast.to),hint:irenSelected?'Stima con i 7 totali giornalieri pubblicati da IrenYou e le tariffe IREN confermate.':'Media degli ultimi 7 giorni rilevati. Costi completi; canone TV separato.'};
   }
-  if(String(byId('kwh').value).trim()==='')return {available:false,projected,reason:'Premi Aggiorna per acquisire i consumi del periodo corrente.'};
+  if(String(byId('kwh').value).trim()===''){
+    if(irenSelected){
+      const latest=historyRows.filter(row=>row.available&&row.source==='iren'&&!row.dailyOnly&&Number.isFinite(row.kwh))
+        .sort((a,b)=>(b.year*12+b.month)-(a.year*12+a.month))[0];
+      if(latest){
+        const tax=byId('resident').checked?taxableMonthly(latest.kwh):latest.kwh;
+        const parts=calculateCosts(latest.kwh,1,tax);
+        return {available:true,projected,kwh:latest.kwh,tax,parts,value:parts.total,
+          scope:'Ultimo mese disponibile · '+italianMonth(latest.year,latest.month),
+          hint:'Il periodo in corso è ancora senza letture. Stima del mese indicato con le tariffe IREN confermate.'};
+      }
+    }
+    return {available:false,projected,reason:'Premi Aggiorna per acquisire i consumi del periodo corrente.'};
+  }
   const kwh=safeNumber(byId('kwh').value),measured=lastEnelImport&&lastEnelMonthly.length===months&&Math.abs(lastEnelMonthly.reduce((sum,m)=>sum+m.kwh,0)-kwh)<.02;
   const irenMonths=irenSelected?irenCurrentMonths():[];
   const tax=byId('resident').checked?(irenSelected?irenMonths.reduce((sum,m)=>sum+taxableMonthly(m.kwh),0):measured?lastEnelMonthly.reduce((sum,m)=>sum+taxableMonthly(m.kwh),0):months*taxableMonthly(kwh/months)):kwh;

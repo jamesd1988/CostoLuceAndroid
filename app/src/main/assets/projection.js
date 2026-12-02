@@ -22,7 +22,8 @@
         if(!day||!Number.isInteger(day.day)||day.day<1||day.day>monthDays(row.year,row.month)||!Number.isFinite(day.kwh)||day.kwh<0||day.kwh>250000)return unavailable('Dati giornalieri non validi: aggiorna Enel.');
         const date=ordinal(row.year,row.month,day.day);
         if(daily.has(date)||date>now)return unavailable('Dati giornalieri duplicati o futuri: aggiorna Enel.');
-        daily.set(date,{...day,complete:day.complete===true&&Number.isInteger(day.hourSamples)&&day.hourSamples>=23&&day.hourSamples<=25});
+        const complete=day.source==='iren'?day.published===true:day.complete===true&&Number.isInteger(day.hourSamples)&&day.hourSamples>=23&&day.hourSamples<=25;
+        daily.set(date,{...day,complete});
       }
     }
     const complete=Array.from(daily.keys()).filter(date=>date<now&&daily.get(date).complete).sort((a,b)=>b-a),last=complete[0];
@@ -48,7 +49,7 @@
       if(end<now&&row&&row.available&&!row.partial&&Number.isFinite(row.kwh)&&row.kwh>=0){
         // A concluded monthly total is not a weekly reference sample. Preserve its real sum
         // even when an hourly day is excluded from the recent complete-day average.
-        if(Array.isArray(row.daily)&&row.daily.length){
+        if(row.source!=='iren'&&Array.isArray(row.daily)&&row.daily.length){
           let verified=0;for(let d=0;d<days;d++){const day=daily.get(first+d);if(!day)return unavailable('Manca una giornata nel dettaglio del mese concluso. Aggiorna Enel.');verified+=day.kwh;}
           if(Math.abs(verified-row.kwh)>.02)return unavailable('Totale mensile e dettaglio giornaliero non coincidono. Aggiorna Enel.');
         }
@@ -63,7 +64,7 @@
           if(date<now&&day&&day.complete)projected+=measured;
           else {projected+=estimateDay(measured,average);estimatedDays++;}
         }
-        if(row&&row.available&&(!Number.isFinite(row.kwh)||row.kwh<0||Math.abs(row.kwh-actual)>.02))return unavailable('Totale mensile e dettaglio giornaliero non coincidono. Aggiorna Enel.');
+        if(row&&row.available&&(!Number.isFinite(row.kwh)||row.kwh<0||Math.abs(row.kwh-actual)>(row.source==='iren'&&!row.dailyOnly ? .51 : .02)))return unavailable('Totale mensile e dettaglio giornaliero non coincidono. Aggiorna Enel.');
       }
       const parts=price(projected);
       if(!parts||!['total','variable','fixed'].every(key=>Number.isFinite(parts[key])&&parts[key]>=0))return unavailable('Verifica le tariffe per calcolare la proiezione.');
