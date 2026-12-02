@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('assert'),fs=require('fs');
 const daily=require('../app/src/main/assets/daily.js');
+const projection=require('../app/src/main/assets/projection.js');
 const today=new Date(2026,10,14,12);
 const row={year:2026,month:11,kwh:12.34,available:true,partial:true,daily:[{day:1,kwh:0,hourSamples:24,complete:true},{day:2,kwh:8.12,hourSamples:24,complete:true},{day:3,kwh:4.22,hourSamples:12,complete:false}]};
 let result=daily.build([row],2026,11,today);
@@ -14,6 +15,30 @@ result=daily.build([{...row,daily:[{day:14,kwh:1,hourSamples:24,complete:true}]}
 result=daily.build([{...row,daily:[{day:15,kwh:1,hourSamples:24,complete:true}]}],2026,11,today);assert.equal(result.availableDays,0,'Future readings are not displayed as observations');
 assert.equal(daily.build([],2028,2,new Date(2028,2,1)).days.length,29);assert.equal(daily.build([],2027,2,new Date(2027,2,1)).days.length,28);
 assert(!daily.build([],2026,12,today).valid);assert(!daily.build([],2026,13,today).valid);
+const november={year:2026,month:11,available:true,partial:true,kwh:29*10,
+  daily:Array.from({length:29},(_,i)=>({day:i+1,kwh:10,hourSamples:24,complete:true}))};
+const decemberFirst=new Date(2026,11,1,12),rows=[november];
+const actual=daily.build(rows,2026,11,decemberFirst);
+assert.equal(actual.lastMeasuredDay,29);
+const pending=daily.withProjection(actual,rows,decemberFirst,projection);
+assert.equal(pending.days[29].status,'projected');
+assert.equal(pending.days[29].kwh,10);
+assert.equal(pending.reference.sampleFrom,'2026-11-23');
+assert.equal(pending.reference.sampleTo,'2026-11-29');
+assert.equal(actual.days[29].kwh,null);
+assert.equal(actual.availableDays,29);
+assert.equal(actual.recordedKwh,290);
+const expired=daily.withProjection(actual,rows,new Date(2027,0,1,12),projection);
+assert.equal(expired.days[29].kwh,null);
+const shortWeek={...november,kwh:60,daily:november.daily.slice(-6)};
+assert(!daily.withProjection(daily.build([shortWeek],2026,11,decemberFirst),[shortWeek],decemberFirst,projection).reference);
+const december={year:2026,month:12,available:true,partial:true,kwh:4,daily:[{day:1,kwh:4,hourSamples:8,complete:false}]};
+const currentRows=[november,december],currentDay=new Date(2026,11,2,12);
+const current=daily.withProjection(daily.build(currentRows,2026,12,currentDay),currentRows,currentDay,projection);
+assert.equal(current.days[0].measuredKwh,4);
+assert.equal(current.days[0].kwh,10);
+const bill=projection.calculate({rows:currentRows,period:[{year:2026,month:12}],today:currentDay,price:kwh=>({total:kwh,variable:kwh,fixed:0})});
+assert.equal(current.days.reduce((total,entry)=>total+entry.kwh,0),bill.kwh);
 const html=fs.readFileSync(__dirname+'/../app/src/main/assets/index.html','utf8'),ui=fs.readFileSync(__dirname+'/../app/src/main/assets/daily-ui.js','utf8');
 assert(html.includes("const drilldown=!bill&&typeof openMonthDaily==='function'"));assert(html.includes('id="page-daily"'));assert(ui.includes('costoluce://enel-month?year='));
 console.log('PASS: daily month model, true zero versus absent/future data, partial coverage, duplicate/invalid data, monthly-only migration, leap years and monthly drill-down wiring');

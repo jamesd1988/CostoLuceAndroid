@@ -4,9 +4,10 @@
   const ordinal=(y,m,d)=>Date.UTC(y,m-1,d)/DAY;
   const iso=index=>new Date(index*DAY).toISOString().slice(0,10);
   const monthDays=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
-  function calculate({rows,period,today=new Date(),price}){
-    const unavailable=(reason,code='invalid_data')=>({available:false,reason,code});
-    if(!Array.isArray(rows)||!Array.isArray(period)||period.length<1||period.length>3||typeof price!=='function')return unavailable('Dati di proiezione non disponibili.');
+  const unavailable=(reason,code='invalid_data')=>({available:false,reason,code});
+  const estimateDay=(measured,average)=>Math.max(measured??0,average);
+  function readReference(rows,today){
+    if(!Array.isArray(rows))return unavailable('Dati di proiezione non disponibili.');
     const now=ordinal(today.getFullYear(),today.getMonth()+1,today.getDate());
     if(!Number.isFinite(now))return unavailable('Data di riferimento non valida.');
     const daily=new Map(),monthly=new Map();
@@ -30,6 +31,13 @@
     const sample=complete.filter(date=>date>=last-6);
     if(sample.length<7)return unavailable('Servono almeno 7 giorni completi registrati nella settimana di riferimento ('+sample.length+' disponibili).','recent_days');
     const average=sample.reduce((sum,date)=>sum+daily.get(date).kwh,0)/sample.length;
+    return {available:true,average,sampleDays:sample.length,sampleFrom:iso(sample[sample.length-1]),sampleTo:iso(last),daily,monthly,now};
+  }
+  function calculate({rows,period,today=new Date(),price}){
+    if(!Array.isArray(period)||period.length<1||period.length>3||typeof price!=='function')return unavailable('Dati di proiezione non disponibili.');
+    const reference=readReference(rows,today);
+    if(!reference.available)return reference;
+    const {daily,monthly,now,average,sampleDays,sampleFrom,sampleTo}=reference;
     let value=0,kwh=0,variable=0,fixed=0,observed=0,remainingDays=0;
     const output=[];
     for(let i=0;i<period.length;i++){
@@ -53,7 +61,7 @@
           const date=first+d,day=daily.get(date),measured=day&&day.kwh||0;
           actual+=measured;
           if(date<now&&day&&day.complete)projected+=measured;
-          else {projected+=Math.max(measured,average);estimatedDays++;}
+          else {projected+=estimateDay(measured,average);estimatedDays++;}
         }
         if(row&&row.available&&(!Number.isFinite(row.kwh)||row.kwh<0||Math.abs(row.kwh-actual)>.02))return unavailable('Totale mensile e dettaglio giornaliero non coincidono. Aggiorna Enel.');
       }
@@ -64,8 +72,8 @@
     }
     const start=ordinal(period[0].year,period[0].month,1),endItem=period[period.length-1],end=ordinal(endItem.year,endItem.month,monthDays(endItem.year,endItem.month));
     if(now<start||now>end)return unavailable('Il periodo scelto non è quello corrente.');
-    return {available:true,value:Math.round((value+Number.EPSILON)*100)/100,kwh,variable,fixed,observedKwh:observed,extraKwh:Math.max(0,kwh-observed),average,sampleDays:sample.length,sampleFrom:iso(sample[sample.length-1]),sampleTo:iso(last),from:iso(start),to:iso(end),remainingDays,monthly:output};
+    return {available:true,value:Math.round((value+Number.EPSILON)*100)/100,kwh,variable,fixed,observedKwh:observed,extraKwh:Math.max(0,kwh-observed),average,sampleDays,sampleFrom,sampleTo,from:iso(start),to:iso(end),remainingDays,monthly:output};
   }
-  scope.BillProjection={calculate};
+  scope.BillProjection={calculate,readReference,estimateDay};
   if(typeof module==='object'&&module.exports)module.exports=scope.BillProjection;
 })(typeof window==='object'?window:globalThis);

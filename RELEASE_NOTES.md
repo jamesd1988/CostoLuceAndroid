@@ -1,3 +1,3 @@
-# Costo Luce 6.24.9
+# Costo Luce 6.24.10
 
-In Home, Bolletta e € distinguono le stime con letture incomplete (verde), le stime complete in attesa di fattura (azzurro brina) e gli importi fatturati (blu). In kWh le letture Enel sono blu e la quota proiettata è verde tratteggiata.
+Nel dettaglio giornaliero il tasto Proiezione mostra in verde tratteggiato i consumi previsti, con la media della settimana di riferimento. Un cerchio indica l’ultima lettura Enel del mese.
