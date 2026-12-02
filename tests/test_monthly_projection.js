@@ -32,3 +32,19 @@ for(const scenario of [{count:1,anchor:11,date:'2026-11-20'},{count:2,anchor:10,
 ctx.today=new Date(2026,10,20,12);ctx.rows=[make(2026,10,31,false),make(2026,11,19,true)];vm.runInContext('setMonths(2,10);historyRows=rows;billProjectionEnabled=true;historyRows[1].daily.forEach(d=>d.complete=d.day>=14)',ctx);
 const missing=ctx.projectedMonthlyRows(ctx.monthlyHistory(ctx.today),ctx.today,true);assert.equal(missing[missing.length-1].available,false);assert.equal(missing[missing.length-2].available,true);assert.equal(get('kwh').value,'0');
 console.log('PASS shared forecasts: kWh/euro overlays, monthly/bimonthly/quarterly periods, future months, year boundary, observed preservation, summary kWh and missing-week behavior');
+
+ctx.today = new Date(2026,10,20,12);
+ctx.rows = [make(2026,11,19,true)];
+vm.runInContext('setMonths(1,11);historyRows=rows;irenSelected=true;irenPriceReady=false;billProjectionEnabled=true',ctx);
+const irenUsage = ctx.calculateCurrentBillProjection(ctx.today,true);
+assert(irenUsage.available,irenUsage.reason);
+assert.equal(irenUsage.kwh,240);
+assert.equal(irenUsage.value,null);
+const irenCost = ctx.calculateCurrentBillProjection(ctx.today);
+assert.equal(irenCost.code,'rates');
+ctx.renderSummaryProjection(ctx.today);
+assert.match(get('summaryProjectedKwh').textContent,/240,0 kWh/);
+assert.equal(get('summaryProjection').textContent,'—');
+assert(ctx.projectedMonthlyRows(ctx.monthlyHistory(ctx.today),ctx.today,true).at(-1).available);
+vm.runInContext('historyRows[0].daily.forEach(day=>day.complete=false)',ctx);
+assert.equal(ctx.calculateCurrentBillProjection(ctx.today,true).code,'recent_days');

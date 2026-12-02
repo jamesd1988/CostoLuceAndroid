@@ -170,7 +170,7 @@ final class IrenSync {
                 readConsumption(update);
                 break;
             case "bills":
-                readBills(update.optJSONObject("data"));
+                readBills(update);
                 break;
             default:
                 break;
@@ -203,12 +203,13 @@ final class IrenSync {
         portal.loadUrl(ORIGIN + AREA + "spese");
     }
 
-    private void readBills(JSONObject data) throws JSONException {
+    private void readBills(JSONObject update) throws JSONException {
+        JSONObject data = update.optJSONObject("data");
         copy(data, "invoices");
-        if (data != null && data.optJSONArray("invoices") != null) {
-            complete(incoming.has("monthly") ? "" : "Storico mensile IREN assente per questa richiesta.");
-        } else if (SystemClock.elapsedRealtime() - onBills > 20_000) {
-            complete("Archivio bollette IREN non disponibile per questa richiesta.");
+        if (update.optBoolean("archiveComplete")) {
+            complete("");
+        } else if (SystemClock.elapsedRealtime() - onBills > 35_000) {
+            complete("Archivio fatture IREN aggiornato solo in parte.");
         }
     }
 
@@ -227,7 +228,12 @@ final class IrenSync {
             }
             if (IrenStore.update(host, incoming)) {
                 dispose();
-                host.onIrenSyncFinished(note.isEmpty() ? "Dati IREN aggiornati." : note, false);
+                JSONArray monthly = incoming.optJSONArray("monthly");
+                JSONArray daily = incoming.optJSONArray("daily");
+                JSONArray invoices = incoming.optJSONArray("invoices");
+                String counts = "Ricevuti da IrenYou · mesi " + count(monthly)
+                        + " · giorni " + count(daily) + " · fatture luce " + count(invoices) + ".";
+                host.onIrenSyncFinished(note.isEmpty() ? counts : counts + " " + note, false);
                 return;
             }
         } catch (Exception invalid) {
@@ -274,6 +280,8 @@ final class IrenSync {
         browserSlot.addView(portal, new FrameLayout.LayoutParams(-1, -1));
         return true;
     }
+
+    private static int count(JSONArray rows) { return rows == null ? 0 : rows.length(); }
 
     private void fail(String text) {
         dispose();

@@ -29,7 +29,7 @@
             if (month.dailyOnly) month.kwh += row.kwh;
         }
         const archive = (snapshot.invoices || []).flatMap(row => {
-            if (typeof row.issued !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(row.issued) || !valid(row.amount)) return [];
+            if (typeof row.issued !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(row.issued) || !Number.isFinite(row.amount)) return [];
             const [year,month,day] = row.issued.split('-').map(Number);
             if (month<1 || month>12 || day<1 || day>new Date(year,month,0).getDate()) return [];
             const label = new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short'}).format(new Date(year,month-1,day));

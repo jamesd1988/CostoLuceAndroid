@@ -18,6 +18,7 @@
     }, true);
     let monthlyTabOpened = false;
     let dailyTabOpened = false;
+    let nextRequestedAfter = 0;
 
     function loginForm() {
         const email = document.querySelector('#email-o-username');
@@ -48,7 +49,20 @@
         const path = location.pathname.replace(/\/$/, '');
         const result = () => JSON.parse(window.costoLuceIrenSnapshot?.() || '{}');
         if (path === '/login') return {state: loginForm() ? 'login' : 'waiting'};
-        if (stage === 'bills') return path === bills ? {state:'bills', data:result()} : {state:'waiting'};
+        if (stage === 'bills') {
+            if (path !== bills) return {state:'waiting'};
+            const data = result();
+            const pages = data.archivePages || 0;
+            const more = Array.from(document.querySelectorAll('button'))
+                .find(button => visible(button) && normalize(button.textContent) === 'vedi di più' && !button.disabled);
+            if (more && pages > nextRequestedAfter && !data.archiveLoading) {
+                nextRequestedAfter = pages;
+                more.click();
+            }
+            const archiveComplete = pages > 0 && !data.archiveLoading && !more
+                && (data.archivePageTotal === null || pages >= data.archivePageTotal);
+            return {state:'bills', data, archiveComplete};
+        }
         if (path === contracts) {
             const electricalCards = Array.from(document.querySelectorAll('iren-ar-fornitura-card mat-card[role="link"]'))
                 .filter(card => visible(card) && isElectric(card.querySelector('img.commodity-icon')?.alt));

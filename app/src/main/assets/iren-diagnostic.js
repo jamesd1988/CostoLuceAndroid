@@ -85,6 +85,7 @@
 
     function issuedDate(value) {
         if (typeof value !== 'string') return null;
+        value = value.trim();
         const iso = value.match(/^(\d{4}-\d{2}-\d{2})(?=T|\s|$)/);
         if (iso) return iso[1];
         const local = value.match(/^(\d{2})[./-](\d{2})[./-](\d{4})$/);
@@ -95,7 +96,7 @@
         if (payload?.status?.codice !== '000' || !Array.isArray(payload.data?.fatture)) return [];
         const bills = [];
         for (const row of payload.data.fatture) {
-            if (row?.commodity !== 'ELE' || row.flagMultiCommodity === 'Y') continue;
+            if (String(row?.commodity || '').toUpperCase() !== 'ELE' || row.flagMultiCommodity === 'Y') continue;
             const issued = issuedDate(row.dataEmissione);
             const amount = number(row.importoFattura);
             const id = typeof row.nome === 'string' ? row.nome : '';
@@ -110,6 +111,7 @@
     if (typeof window === 'undefined' || location.origin !== origin || window !== window.top) return;
 
     const snapshot = {};
+    const invoicesById = new Map();
     const parsers = { monthly: payload => normalizeMonthly(payload, 24), daily: normalizeDaily, bill: normalizeBill, invoices: normalizeInvoices };
     const latestRequest = {};
     const nativeOpen = XMLHttpRequest.prototype.open;
@@ -119,21 +121,42 @@
         const result = nativeOpen.apply(this, arguments);
         observed.delete(this);
         const kind = responseKind(url, method);
-        if (kind) observed.set(this, kind);
+        if (kind) observed.set(this, {kind, url: new URL(url, origin)});
         return result;
     };
+    function matchesSupply(kind,url) {
+        if (kind !== 'monthly' && kind !== 'daily') return true;
+        const contractPath = location.pathname.match(/^\/area-riservata\/info-contratto\/([^/]+)\/?$/);
+        const queryKey = kind === 'monthly' ? 'contractId' : 'contractNumber';
+        return Boolean(contractPath) && decodeURIComponent(contractPath[1]) === url.searchParams.get(queryKey);
+    }
     XMLHttpRequest.prototype.send = function () {
-        const kind = observed.get(this);
-        if (kind) {
+        const entry = observed.get(this);
+        if (entry) {
+            const {kind,url} = entry;
+            if (!matchesSupply(kind,url)) return nativeSend.apply(this, arguments);
             const request = (latestRequest[kind] || 0) + 1;
             latestRequest[kind] = request;
-            delete snapshot[kind];
+            if (kind === 'invoices') snapshot.archiveLoading = true;
+            else delete snapshot[kind];
             this.addEventListener('loadend', () => {
-                if (latestRequest[kind] !== request || this.status < 200 || this.status >= 300
+                if (latestRequest[kind] !== request) return;
+                if (kind === 'invoices') snapshot.archiveLoading = false;
+                if (this.status < 200 || this.status >= 300
                     || responseKind(this.responseURL, kind === 'invoices' ? 'POST' : 'GET') !== kind) return;
+                if (!matchesSupply(kind,url)) return;
                 try {
                     const payload = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
-                    snapshot[kind] = parsers[kind](payload);
+                    if (kind !== 'invoices') {
+                        snapshot[kind] = parsers[kind](payload);
+                        return;
+                    }
+                    if (payload?.status?.codice !== '000' || !Array.isArray(payload.data?.fatture)) return;
+                    for (const invoice of normalizeInvoices(payload)) invoicesById.set(invoice.id, invoice);
+                    snapshot.invoices = Array.from(invoicesById.values());
+                    snapshot.archivePages = (snapshot.archivePages || 0) + 1;
+                    const count = Number(payload.data.pageTotal);
+                    snapshot.archivePageTotal = Number.isSafeInteger(count) && count >= 0 ? count : null;
                 } catch {
                     // Ignore responses that are not usable data from the observed route.
                 }

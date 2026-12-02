@@ -75,10 +75,13 @@ function request(url, method = 'GET') {
 function snapshot() { return JSON.parse(browser.window.costoLuceIrenSnapshot()); }
 request('/v3/api/login').complete({password: 'fixture'});
 assert.deepEqual(snapshot(), {view: null});
-request('/v3/api/getConsumi').complete(month);
+request('/v3/api/getConsumi?contractId=test').complete(month);
 assert.equal(snapshot().monthly[1].kwh, 12.5);
-const earlier = request('/v3/api/contatori2g/consumi');
-request('/v3/api/contatori2g/consumi').complete(days);
+request('/v3/api/getConsumi?contractId=other').complete(month);
+assert.equal(snapshot().monthly[1].kwh, 12.5);
+request('/v3/api/getConsumi?contractId=test').complete(month);
+const earlier = request('/v3/api/contatori2g/consumi?contractNumber=test');
+request('/v3/api/contatori2g/consumi?contractNumber=test').complete(days);
 earlier.complete({status: {codice: '000'}, consumi: []});
 assert.equal(snapshot().daily.length, 2);
 request('/v3/api/dettaglio-bolletta').complete(bill);
@@ -124,6 +127,8 @@ gas.child = {alt: 'Fornitura Gas'};
 gas.click = () => assert.fail('gas selected');
 let cards = [gas, light];
 let dailyClicks = 0;
+let nextPageClicks = 0;
+let archiveControls = [];
 const dailyTab = new NodeFixture('Dettaglio consumi');
 dailyTab.click = () => dailyClicks++;
 const otherTab = new NodeFixture('Consumi');
@@ -134,9 +139,10 @@ monthlyTab['aria-selected'] = 'true';
 const fakeDom = {
     addEventListener: (event, listener) => { clickListener = listener; },
     querySelector: selector => selector === '#password' ? password : email,
-    querySelectorAll: selector => selector === '[role="tab"]' ? [otherTab, monthlyTab, dailyTab] : cards
+    querySelectorAll: selector => selector === '[role="tab"]' ? [otherTab, monthlyTab, dailyTab] : selector==='button' ? archiveControls : cards
 };
-const autoWindow = {costoLuceIrenSnapshot: () => JSON.stringify({monthly:[{month:'2026-10',kwh:123}]})};
+let autoData = {monthly:[{month:'2026-10',kwh:123}]};
+const autoWindow = {costoLuceIrenSnapshot: () => JSON.stringify(autoData)};
 autoWindow.top = autoWindow;
 vm.runInNewContext(autoSource, {
     window: autoWindow, location: autoLocation, document: fakeDom, HTMLInputElement: InputFixture,
@@ -155,7 +161,18 @@ assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'contracts');
 assert.equal(autoWindow.costoLuceIrenStep('consumption').supply, 'test-fixture');
 assert.equal(dailyClicks, 1);
 assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid', 'fixture-secret'), false);
-console.log('Aggiornamento IREN: login, selezione luce e apertura dei consumi verificati con un portale simulato.');
+autoLocation.pathname = '/area-riservata/spese';
+const moreBills = new NodeFixture('Vedi di più');
+moreBills.click = () => nextPageClicks++;
+archiveControls = [moreBills];
+autoData = {archivePages:1,archivePageTotal:2,archiveLoading:false};
+assert.equal(autoWindow.costoLuceIrenStep('bills').archiveComplete,false);
+assert.equal(autoWindow.costoLuceIrenStep('bills').archiveComplete,false);
+assert.equal(nextPageClicks,1);
+autoData.archivePages = 2;
+archiveControls=[];
+assert.equal(autoWindow.costoLuceIrenStep('bills').archiveComplete,true);
+console.log('Aggiornamento IREN: accesso, selezione luce, consumi e paginazione fatture verificati con un portale simulato.');
 
 const {adapt} = require('../app/src/main/assets/iren-history');
 const {build} = require('../app/src/main/assets/daily');

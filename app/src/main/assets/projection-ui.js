@@ -6,20 +6,28 @@ function setBillProjection(enabled){
   try{localStorage.setItem('costoluce_bill_projection_v1',billProjectionEnabled?'1':'0')}catch(e){}
   renderHistory();
 }
-function calculateCurrentBillProjection(today){
-  if(irenSelected&&!irenPriceReady)return {available:false,reason:'Conferma le tariffe IREN prima di calcolare la proiezione.',code:'rates'};
-  return window.BillProjection.calculate({rows:historyRows,period:selectedPeriod(months,today),today,price:k=>calculateCosts(k,1,byId('resident').checked?taxableMonthly(k):k,1)});
+function calculateCurrentBillProjection(today,kwhOnly=false){
+  if(!kwhOnly&&irenSelected&&!irenPriceReady)return {available:false,reason:'Conferma le tariffe IREN per la proiezione in euro.',code:'rates'};
+  const price=kwhOnly?()=>({total:0,variable:0,fixed:0}):k=>calculateCosts(k,1,byId('resident').checked?taxableMonthly(k):k,1);
+  const result=window.BillProjection.calculate({rows:historyRows,period:selectedPeriod(months,today),today,price});
+  if(!result.available&&irenSelected){
+    const reason=result.code==='recent_days'?'Servono almeno 7 giorni consecutivi con letture complete IREN.':result.reason.replace(/Enel/g,'IREN');
+    return {...result,reason};
+  }
+  return kwhOnly&&result.available?{...result,value:null,variable:null,fixed:null}:result;
 }
 function renderSummaryProjection(today=new Date()){
   const result=calculateCurrentBillProjection(today);
+  const usage=calculateCurrentBillProjection(today,true);
   byId('summaryProjection').textContent=result.available?'≈ '+euro(result.value):'—';
-  byId('summaryProjectedKwh').textContent=result.available?'≈ '+decimal(result.kwh,1)+' kWh':'—';
-  byId('summaryProjectedKwh').setAttribute('title',result.available?'Consumo previsto dell’intero periodo di fatturazione.':result.reason);
+  byId('summaryProjectedKwh').textContent=usage.available?'≈ '+decimal(usage.kwh,1)+' kWh':'—';
+  byId('summaryProjectedKwh').setAttribute('title',usage.available?'Consumo previsto dell’intero periodo di fatturazione.':usage.reason);
   const first=selectedPeriod(months,today)[0];
   const periodStart=new Date(first.year,first.month-1,1);
-  const usesEarlierReadings=result.available&&new Date(result.sampleFrom+'T12:00:00')<periodStart;
-  const sample=usesEarlierReadings?' · letture dal '+projectionDate(result.sampleFrom)+' al '+projectionDate(result.sampleTo):'';
-  byId('summaryProjectionHint').textContent=result.available?'Proiezione al '+projectionDate(result.to)+' · media di '+result.sampleDays+' giorni completi'+sample+'.':'Proiezione non disponibile: '+result.reason;
+  const usesEarlierReadings=usage.available&&new Date(usage.sampleFrom+'T12:00:00')<periodStart;
+  const sample=usesEarlierReadings?' · letture dal '+projectionDate(usage.sampleFrom)+' al '+projectionDate(usage.sampleTo):'';
+  const base=usage.available?'Proiezione al '+projectionDate(usage.to)+' · media di '+usage.sampleDays+' giorni completi'+sample+'.':(irenSelected?'Proiezione consumi non disponibile: ':'Proiezione non disponibile: ')+usage.reason;
+  byId('summaryProjectionHint').textContent=base+(usage.available&&!result.available?' '+result.reason:'');
   byId('summaryProjection').setAttribute('title',result.available?'Bolletta prevista a fine periodo, canone TV separato.':result.reason);
   return result;
 }
@@ -29,7 +37,7 @@ function projectedBillingRows(rows,today){
   return rows.map((row,i)=>i===rows.length-1?{...row,...lastBillProjection,actualValue:row.available&&Number.isFinite(row.value)?row.value:null,projection:true,status:'forecast',partial:true}:row);
 }
 function projectedMonthlyRows(rows,today,kwhMode){
-  lastBillProjection=calculateCurrentBillProjection(today);
+  lastBillProjection=calculateCurrentBillProjection(today,kwhMode);
   if(!billProjectionEnabled)return rows;
   const now=today.getFullYear()*12+today.getMonth()+1,period=selectedPeriod(months,today);
   const output=rows.map(row=>({...row}));
@@ -76,13 +84,14 @@ function sizeProjectionStatus(){
 }
 function renderProjectionControls(bill,rows){
   byId('billProjectionControls').hidden=false;byId('billProjectionToggle').checked=billProjectionEnabled;
-  byId('billProjectionState').hidden=!bill&&!billProjectionEnabled;byId('historyBadge').hidden=bill||billProjectionEnabled;
-  if(!bill&&!billProjectionEnabled){byId('billProjectionHint').hidden=true;sizeProjectionStatus();return;}
-  if(!lastBillProjection)lastBillProjection=calculateCurrentBillProjection(new Date());
+  const irenMonthlyCosts=irenSelected&&chartMode==='eur';
+  byId('billProjectionState').hidden=!bill&&!billProjectionEnabled&&!irenMonthlyCosts;byId('historyBadge').hidden=bill||billProjectionEnabled||irenMonthlyCosts;
+  if(!bill&&!billProjectionEnabled){if(irenMonthlyCosts)byId('billProjectionState').textContent='Lo storico € richiede il periodo di competenza delle fatture.';byId('billProjectionHint').hidden=true;sizeProjectionStatus();return;}
+  if(!lastBillProjection)lastBillProjection=calculateCurrentBillProjection(new Date(),chartMode==='kwh');
   const result=lastBillProjection,projected=billProjectionEnabled,last=latestRecordedConsumptionDate();
   const missingDays=projected&&!result.available&&result.code==='recent_days';
-  byId('billProjectionState').textContent=projected?(result.available?(bill?'Proiezione fattura completa basata sugli ultimi 7 giorni rilevati':'Proiezione mensile basata sugli ultimi 7 giorni rilevati'):missingDays?'Proiezione non disponibile: aspettare 7 giorni rilevati':'Proiezione non disponibile'):'Stima bolletta al '+(last?new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'}).format(last):'—');
-  const hint=byId('billProjectionHint');hint.hidden=projected?(result.available||missingDays):Boolean(last);
+  byId('billProjectionState').textContent=projected?(result.available?(bill?'Proiezione fattura completa basata sugli ultimi 7 giorni rilevati':'Proiezione mensile basata sugli ultimi 7 giorni rilevati'):missingDays?(irenSelected?'Proiezione in attesa di 7 giorni completi':'Proiezione non disponibile: aspettare 7 giorni rilevati'):result.code==='rates'?result.reason:'Proiezione non disponibile'):'Stima bolletta al '+(last?new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'}).format(last):'—');
+  const hint=byId('billProjectionHint');hint.hidden=projected?(result.available||missingDays||result.code==='rates'):Boolean(last);
   hint.textContent=projected?(result.available?'':result.reason):(last?'':'Premi Aggiorna per acquisire l’ultimo giorno rilevato.');
   byId('billProjectionState').setAttribute('title',projected&&result.available?'Proiezione al '+projectionDate(result.to)+'. Riferimento: '+projectionDate(result.sampleFrom)+' – '+projectionDate(result.sampleTo)+'. Canone TV separato.':'');
   byId('historyBadge').textContent=projected?(result.available?'Proiezione fine periodo':'Proiezione non disponibile'):'Periodo in corso';

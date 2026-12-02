@@ -1,3 +1,3 @@
-# Costo Luce 6.24.16
+# Costo Luce 6.24.17
 
-L’aggiornamento IREN si svolge dietro la Home. La verifica IrenYou è disponibile quando serve un intervento. IREN usa i grafici Bolletta, kWh e € della Home e il dettaglio giornaliero condiviso. Le fatture IrenYou senza competenza verificata sono mostrate per data di emissione.
+L’archivio IREN scorre le pagine delle bollette luce e conserva le fatture già acquisite. Il riepilogo indica quanti mesi, giorni e fatture sono stati ricevuti da IrenYou. La lettura dei kWh verifica l’identificativo della fornitura e la proiezione consumi è indipendente dalle tariffe.

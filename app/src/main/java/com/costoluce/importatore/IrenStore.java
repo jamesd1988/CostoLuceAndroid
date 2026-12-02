@@ -38,7 +38,7 @@ final class IrenStore {
         for (String section : new String[]{"monthly", "daily", "invoices"}) {
             JSONArray rows = incoming.optJSONArray(section);
             if (rows == null || rows.length() == 0) continue;
-            snapshot.put(section, rows);
+            snapshot.put(section, "invoices".equals(section) ? mergeInvoices(snapshot.optJSONArray(section), rows) : rows);
             snapshot.put("view", section);
             receivedData = true;
         }
@@ -50,6 +50,20 @@ final class IrenStore {
             prefs(context).edit().putString("snapshot", snapshot.toString()).apply();
         }
         return receivedData;
+    }
+
+    private static JSONArray mergeInvoices(JSONArray previous, JSONArray latest) {
+        java.util.Map<String, JSONObject> invoices = new java.util.LinkedHashMap<>();
+        for (JSONArray group : new JSONArray[]{previous, latest}) {
+            if (group == null) continue;
+            for (int i = 0; i < group.length(); i++) {
+                JSONObject invoice = group.optJSONObject(i);
+                if (invoice == null) continue;
+                String id = invoice.optString("id");
+                if (!id.isEmpty()) invoices.put(id, invoice);
+            }
+        }
+        return new JSONArray(invoices.values());
     }
 
     static EnelCredentialStore credentials(Context context) {
