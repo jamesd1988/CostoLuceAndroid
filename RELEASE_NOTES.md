@@ -1,3 +1,3 @@
-# Costo Luce 6.24.14
+# Costo Luce 6.24.15
 
-In Impostazioni puoi selezionare Enel o IREN. Dal pulsante Aggiorna di IREN puoi entrare nel portale e trasferire ai grafici le letture mensili, la settimana giornaliera e gli importi delle bollette luce visualizzate nell’archivio. I dati dei due gestori sono salvati separatamente.
+L’account IREN si configura con email e password nelle impostazioni. Aggiorna apre la sessione ufficiale IrenYou, legge consumi e fatture disponibili e aggiorna i grafici. Eventuali verifiche richieste dal portale si completano nella stessa schermata.

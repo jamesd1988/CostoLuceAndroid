@@ -67,7 +67,7 @@
         notes.textContent = bills
             ? 'Importo originale da IrenYou per data di emissione, inclusi eventuali addebiti presenti in fattura.'
             : mode === 'daily' ? 'Letture della settimana selezionata in IrenYou.' : 'Consumi mensili riportati da IrenYou.';
-        empty.textContent = 'Tocca Aggiorna e apri ' + (bills ? 'Bollette' : mode === 'daily' ? 'Dettaglio consumi' : 'Storico consumi') + ' in IrenYou.';
+        empty.textContent = 'Tocca Aggiorna per recuperare i dati disponibili su IrenYou.';
         empty.hidden = rows.length > 0;
         plot.hidden = rows.length === 0;
         chart.replaceChildren();

@@ -99,7 +99,8 @@ public final class MainActivity extends Activity {
         String action = uri.getHost();
         if ("iren-sync".equals(action)) {
             if (isCalculatorPage() && IrenStore.isSelected(this)) {
-                startActivity(new Intent(this,IrenDiagnosticActivity.class).putExtra("import",true));
+                if (IrenStore.credentials(this).hasSaved()) startActivity(new Intent(this,IrenSyncActivity.class));
+                else showEnelConfiguration();
             }
             return true;
         }

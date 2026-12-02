@@ -20,7 +20,7 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".IrenDiagnosticActivity"
+            android:name=".IrenSyncActivity"
             android:exported="false" />
         <service
             android:name=".WidgetUpdateJobService"

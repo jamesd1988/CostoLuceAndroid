@@ -112,13 +112,50 @@ final class EnelAccountDialog extends Dialog {
         provider.setPopupBackgroundDrawable(background(FIELD,12));choice.addView(provider,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(52)));
         ImageView arrow=new ImageView(getContext());arrow.setImageResource(R.drawable.account_chevron_down);arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);arrow.setOnClickListener(v->provider.performClick());FrameLayout.LayoutParams arrowParams=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.END|Gravity.CENTER_VERTICAL);arrowParams.rightMargin=dp(12);choice.addView(arrow,arrowParams);
 
+        LinearLayout irenOptions=card(content);
+        add(irenOptions,text("Account IrenYou",15,TEXT),0);
+        EditText irenEmail=field(irenOptions,"Email IREN","nome@esempio.it",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,"iren-email");
+        EditText irenPassword=field(irenOptions,"Password IREN","Password IrenYou",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD,"iren-password");
+        TextView irenError=text("",13,0xffffb5ad);
+        irenError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(irenOptions,irenError,4);
+        try {
+            org.json.JSONObject existing=IrenStore.credentials(getContext()).readJson();
+            if(existing!=null)irenEmail.setText(existing.getString("email"));
+        }catch(Exception invalid){irenError.setText("Reinserisci le credenziali IREN.");}
+        add(irenOptions,text("Le credenziali sono cifrate su questo telefono. L’accesso avviene sul portale ufficiale IrenYou.",12,TEAL),6);
         Button iren=new Button(getContext());
         iren.setAllCaps(false);
-        iren.setText("Diagnostica IREN · beta");
-        iren.setOnClickListener(v->activity().startActivity(new android.content.Intent(activity(),IrenDiagnosticActivity.class)));
-        LinearLayout irenOptions=card(content);
-        add(irenOptions,text("Accesso sul portale ufficiale IrenYou. Apri Aggiorna dalla Home per importare consumi e fatture.",14,TEXT),0);
+        iren.setText("Salva e aggiorna");
+        iren.setOnClickListener(v->{
+            String email=irenEmail.getText().toString().trim();
+            String secret=irenPassword.getText().toString();
+            if(!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()||secret.isEmpty()){
+                irenError.setText("Inserisci l’email e la password IrenYou.");
+                return;
+            }
+            try{
+                IrenStore.saveAccount(getContext(),email,secret);
+            }catch(Exception invalid){irenError.setText("Impossibile salvare le credenziali IREN.");return;}
+            providerChanged.accept("iren");
+            dismiss();
+            activity().startActivity(new android.content.Intent(activity(),IrenSyncActivity.class));
+        });
         add(irenOptions,iren,8);
+        Button disconnect=new Button(getContext());
+        disconnect.setText("Scollega IREN");
+        disconnect.setAllCaps(false);
+        disconnect.setVisibility(IrenStore.credentials(getContext()).hasSaved()?View.VISIBLE:View.GONE);
+        disconnect.setOnClickListener(v->new android.app.AlertDialog.Builder(getContext())
+                .setTitle("Scollegare IREN?")
+                .setMessage("Rimuove le credenziali e i dati IREN salvati su questo telefono.")
+                .setNegativeButton("Annulla",null)
+                .setPositiveButton("Scollega",(dialog,which)->{
+                    IrenStore.removeAccount(getContext());
+                    irenEmail.setText("");irenPassword.setText("");
+                    disconnect.setVisibility(View.GONE);providerChanged.accept("iren");
+                }).show());
+        add(irenOptions,disconnect,4);
 
         LinearLayout account=card(content);account.setTag("account-card");TextView heading=text("Account Enel e dati della fornitura",15,TEXT);heading.setTypeface(null,Typeface.BOLD);add(account,heading,0);
         user=field(account,"Email account Enel","nome@esempio.it",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,"account-user");

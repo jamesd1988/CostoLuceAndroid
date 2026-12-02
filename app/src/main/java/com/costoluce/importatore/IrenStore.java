@@ -31,6 +31,9 @@ final class IrenStore {
 
     static boolean update(Context context, JSONObject incoming) throws JSONException {
         JSONObject snapshot = read(context);
+        String supply = incoming.optString("supply");
+        if (!supply.isEmpty() && !supply.equals(snapshot.optString("supply"))) snapshot = new JSONObject();
+        if (!supply.isEmpty()) snapshot.put("supply", supply);
         boolean receivedData = false;
         for (String section : new String[]{"monthly", "daily", "invoices"}) {
             JSONArray rows = incoming.optJSONArray(section);
@@ -47,6 +50,40 @@ final class IrenStore {
             prefs(context).edit().putString("snapshot", snapshot.toString()).apply();
         }
         return receivedData;
+    }
+
+    static EnelCredentialStore credentials(Context context) {
+        return new EnelCredentialStore(context, "iren_secure_settings", "costoluce.iren.v1");
+    }
+
+    static void saveAccount(Context context, String email, String password) throws Exception {
+        EnelCredentialStore store = credentials(context);
+        JSONObject previous;
+        try { previous = store.readJson(); } catch (Exception unreadable) { previous = null; }
+        boolean sameAccount = previous != null && email.equalsIgnoreCase(previous.optString("email"));
+        boolean sameCredentials = sameAccount && password.equals(previous.optString("password"));
+        String profile = sameCredentials ? previous.getString("profile") : "iren-" + java.util.UUID.randomUUID();
+        store.saveJson(new JSONObject().put("email", email).put("password", password).put("profile", profile));
+        if (!sameCredentials) deleteProfile(previous);
+        if (!sameAccount) prefs(context).edit().remove("snapshot").apply();
+    }
+
+    static void removeAccount(Context context) {
+        EnelCredentialStore store = credentials(context);
+        try { deleteProfile(store.readJson()); } catch (Exception unavailable) { /* Clear encrypted settings below. */ }
+        store.clear();
+        prefs(context).edit().remove("snapshot").apply();
+    }
+
+    private static void deleteProfile(JSONObject account) {
+        if (account == null || !androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE)) return;
+        String profile = account.optString("profile");
+        if (!profile.startsWith("iren-")) return;
+        try {
+            androidx.webkit.ProfileStore.getInstance().deleteProfile(profile);
+        } catch (IllegalStateException | IllegalArgumentException unavailable) {
+            // A WebView might still be closing. The app will not reuse this profile name.
+        }
     }
 
     private IrenStore() {}

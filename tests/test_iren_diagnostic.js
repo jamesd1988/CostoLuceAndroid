@@ -88,3 +88,71 @@ assert.equal(snapshot().bill, undefined);
 location.pathname = '/login';
 assert.deepEqual(snapshot(), {});
 console.log('Diagnostica IREN: risposte, assenze e richieste concorrenti verificate.');
+
+const autoSource = fs.readFileSync(require.resolve('../app/src/main/assets/iren-sync.js'), 'utf8');
+const autoLocation = {pathname: '/login'};
+let submitted = 0;
+let clickListener;
+class NodeFixture {
+    constructor(textContent = '') {
+        this.textContent = textContent;
+        this.isConnected = true;
+    }
+    getClientRects() { return [1]; }
+    dispatchEvent() {}
+    closest() { return this.parent; }
+    querySelector() { return this.child; }
+    getAttribute(name) { return this[name]; }
+}
+class InputFixture extends NodeFixture {
+    set value(value) { this.current = value; }
+}
+const email = new InputFixture();
+const password = new InputFixture();
+const submit = {getClientRects: () => [1], isConnected: true, click: () => submitted++};
+const form = {querySelector: () => submit, contains: value => value === password};
+email.parent = form;
+const light = new NodeFixture();
+light.child = {alt: 'Fornitura Luce'};
+light.parent = light;
+light.click = () => {
+    clickListener({target: light});
+    autoLocation.pathname = '/area-riservata/info-contratto/test-fixture';
+};
+const gas = new NodeFixture();
+gas.child = {alt: 'Fornitura Gas'};
+gas.click = () => assert.fail('gas selected');
+let cards = [gas, light];
+let dailyClicks = 0;
+const dailyTab = new NodeFixture('Dettaglio consumi');
+dailyTab.click = () => dailyClicks++;
+const otherTab = new NodeFixture('Consumi');
+otherTab.setAttribute = () => {};
+otherTab['aria-selected'] = 'true';
+const monthlyTab = new NodeFixture('Storico consumi');
+monthlyTab['aria-selected'] = 'true';
+const fakeDom = {
+    addEventListener: (event, listener) => { clickListener = listener; },
+    querySelector: selector => selector === '#password' ? password : email,
+    querySelectorAll: selector => selector === '[role="tab"]' ? [otherTab, monthlyTab, dailyTab] : cards
+};
+const autoWindow = {costoLuceIrenSnapshot: () => JSON.stringify({monthly:[{month:'2026-10',kwh:123}]})};
+autoWindow.top = autoWindow;
+vm.runInNewContext(autoSource, {
+    window: autoWindow, location: autoLocation, document: fakeDom, HTMLInputElement: InputFixture,
+    Event, Element: NodeFixture, setTimeout: fn => fn()
+});
+assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'login');
+assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid', 'fixture-secret'), true);
+assert.equal(submitted, 1);
+assert.equal(email.current, 'test@example.invalid');
+assert.equal(password.current, 'fixture-secret');
+autoLocation.pathname = '/area-riservata/servizi-prodotti';
+cards = [gas, light, light];
+assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'choose');
+cards = [gas, light];
+assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'contracts');
+assert.equal(autoWindow.costoLuceIrenStep('consumption').supply, 'test-fixture');
+assert.equal(dailyClicks, 1);
+assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid', 'fixture-secret'), false);
+console.log('Aggiornamento IREN: login, selezione luce e apertura dei consumi verificati con un portale simulato.');
