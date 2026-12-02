@@ -5,7 +5,7 @@
   const iso=index=>new Date(index*DAY).toISOString().slice(0,10);
   const monthDays=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
   const unavailable=(reason,code='invalid_data')=>({available:false,reason,code});
-  const estimateDay=(measured,average)=>Math.max(measured??0,average);
+  const estimateDay=(measured,average)=>Math.max(measured===null?0:measured,average);
   function readReference(rows,today){
     if(!Array.isArray(rows))return unavailable('Dati di proiezione non disponibili.');
     const now=ordinal(today.getFullYear(),today.getMonth()+1,today.getDate());
