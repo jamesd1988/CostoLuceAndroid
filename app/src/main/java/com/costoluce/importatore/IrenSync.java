@@ -63,6 +63,29 @@ final class IrenSync {
         this.container = container;
     }
 
+    static boolean supportsDocumentStart() {
+        return WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
+    }
+
+    static boolean supportsIsolatedProfile() {
+        return WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
+    }
+
+    static String compatibilityIssue() {
+        boolean scripts = supportsDocumentStart();
+        boolean profiles = supportsIsolatedProfile();
+        if (scripts && profiles) return null;
+        String missing = !scripts && !profiles ? "avvio degli script e sessioni isolate"
+                : !scripts ? "avvio degli script" : "sessioni isolate";
+        String providerVersion = "";
+        if (Build.VERSION.SDK_INT >= 26) {
+            android.content.pm.PackageInfo provider = WebView.getCurrentWebViewPackage();
+            if (provider != null && provider.versionName != null) providerVersion = " · " + provider.versionName;
+        }
+        return "WebView" + providerVersion + " non supporta " + missing
+                + ". Aggiorna Android System WebView dal Play Store.";
+    }
+
     void start() {
         browserSlot = new FrameLayout(host);
         browserSlot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -74,9 +97,9 @@ final class IrenSync {
                 fail("Inserisci l’email e la password IREN nelle impostazioni.");
                 return;
             }
-            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-                    || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-                fail("Aggiorna Android System WebView o Chrome per collegare IREN.");
+            String issue = compatibilityIssue();
+            if (issue != null) {
+                fail(issue);
                 return;
             }
             portal = new WebView(host);

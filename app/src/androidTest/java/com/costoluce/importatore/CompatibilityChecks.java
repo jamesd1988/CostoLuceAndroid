@@ -140,6 +140,8 @@ final class CompatibilityChecks {
         try{
             report.put("api",Build.VERSION.SDK_INT);report.put("targetSdk",instrumentation.getTargetContext().getApplicationInfo().targetSdkVersion);if(instrumentation.getTargetContext().getApplicationInfo().targetSdkVersion!=36)throw new AssertionError("Not testing target API 36");report.put("fontScale",instrumentation.getTargetContext().getResources().getConfiguration().fontScale);
             if(Build.VERSION.SDK_INT>=26){android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();if(provider!=null)report.put("webView",provider.versionName);}
+            report.put("irenDocumentStart",IrenSync.supportsDocumentStart());
+            report.put("irenIsolatedProfile",IrenSync.supportsIsolatedProfile());
             Activity activity=instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             main(()->web=findWeb(activity.findViewById(android.R.id.content)));if(web==null)throw new AssertionError("Missing WebView");
             JSONArray consoleErrors=new JSONArray();
