@@ -124,12 +124,15 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
     static org.json.JSONArray history(Context context) { return history(context,4); }
     static org.json.JSONArray archive(Context context) { return history(context,0); }
     private static org.json.JSONArray history(Context context,int count) {
+        return history(context,count,java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Rome")));
+    }
+    private static org.json.JSONArray history(Context context,int count,java.util.Calendar now) {
         SharedPreferences p = prefs(context);
         // Upgrade: reuse the verified Enel months from 5.x until the first wider fetch.
         // Manual totals cannot supply a monthly history.
         String previous = "enel".equals(p.getString(KEY_SOURCE,""))
                 ? p.getString(KEY_MONTHLY,"[]") : "[]";
-        try {String saved=p.getString("history_json",previous);java.util.Calendar now=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Rome"));return HistoryMonths.slots(saved,now,count==0?HistoryMonths.archiveCount(saved,now):count); }
+        try {String saved=p.getString("history_json",previous);return HistoryMonths.slots(saved,now,count==0?HistoryMonths.archiveCount(saved,now):count); }
         catch (JSONException e) { return new org.json.JSONArray(); }
     }
     static void saveUnit(Context context, String unit) {
@@ -330,17 +333,15 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         prefs(context).edit().putString("compact_cost_mode",mode).apply();refresh(context);return true;
     }
     static WidgetProjection.Result compactProjection(Context context){
-        SharedPreferences p=prefs(context);WidgetConfiguration config=readConfiguration(context);
-        if(config==null||!"enel".equals(p.getString(KEY_SOURCE,""))||p.getLong(KEY_TIMESTAMP,0)<=0)return new WidgetProjection.Result("Aggiorna Enel per acquisire i consumi del periodo corrente.");
+        return compactProjection(context,java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Rome")));
+    }
+    static WidgetProjection.Result compactProjection(Context context,java.util.Calendar now){
+        WidgetConfiguration config=readConfiguration(context);
+        if(config==null)return new WidgetProjection.Result("Configura le tariffe nell'app per calcolare la proiezione.");
         try{
-            java.time.LocalDate today=java.time.LocalDate.now(java.time.ZoneId.of("Europe/Rome"));
-            java.time.LocalDate start=today.withDayOfMonth(1).minusMonths(Math.floorMod(today.getMonthValue()-config.anchor,config.months));
-            org.json.JSONArray monthly=new org.json.JSONArray(p.getString(KEY_MONTHLY,"[]"));
-            if(monthly.length()!=config.months)return new WidgetProjection.Result("Aggiorna Enel: il riepilogo appartiene a un altro periodo.");
-            for(int i=0;i<config.months;i++){JSONObject row=monthly.optJSONObject(i);java.time.LocalDate date=start.plusMonths(i);if(row==null||row.optInt("year")!=date.getYear()||row.optInt("month")!=date.getMonthValue())return new WidgetProjection.Result("Aggiorna Enel: il riepilogo appartiene a un altro periodo.");}
-            WidgetProjection.Result result=WidgetProjection.calculate(archive(context),config.months,config.anchor,today,WidgetPricing.parse(config.ratesJson,config.resident));
-            if(result.available&&Math.abs(result.observedKwh-Double.parseDouble(p.getString(KEY_KWH,"")))>.02)return new WidgetProjection.Result("Aggiorna Enel: riepilogo e letture giornaliere non coincidono.");
-            return result;
+            java.time.LocalDate today=java.time.LocalDate.of(now.get(java.util.Calendar.YEAR),now.get(java.util.Calendar.MONTH)+1,now.get(java.util.Calendar.DAY_OF_MONTH));
+            // Forecast from the verified reading archive, even before the first actual snapshot of the cycle.
+            return WidgetProjection.calculate(history(context,0,now),config.months,config.anchor,today,WidgetPricing.parse(config.ratesJson,config.resident));
         }catch(Exception invalid){return new WidgetProjection.Result("Dati di proiezione non disponibili: aggiorna Enel.");}
     }
 
@@ -831,7 +832,7 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_refresh, refreshPending);
         views.setOnClickPendingIntent(R.id.widget_status, refreshPending);
         boolean chart = !spec.unified() && p.getInt("page_"+widgetId,0)==1;
-        views.setTextViewText(R.id.widget_brand,chart?"Consumi ultimi 4 mesi":"COSTO LUCE · v6.24.10");
+        views.setTextViewText(R.id.widget_brand,chart?"Consumi ultimi 4 mesi":"COSTO LUCE · v6.24.11");
         views.setViewVisibility(R.id.widget_units,chart?android.view.View.VISIBLE:android.view.View.GONE);
         views.setViewVisibility(R.id.widget_refresh,chart?android.view.View.GONE:android.view.View.VISIBLE);
         String selectedMode=chartMode(context);

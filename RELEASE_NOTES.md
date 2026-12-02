@@ -1,3 +1,3 @@
-# Costo Luce 6.24.10
+# Costo Luce 6.24.11
 
-Nel dettaglio giornaliero il tasto Proiezione mostra in verde tratteggiato i consumi previsti, con la media della settimana di riferimento. Un cerchio indica l’ultima lettura Enel del mese.
+La proiezione del widget usa le letture Enel dello storico anche se il bimestre corrente non ha ancora un riepilogo di consumo. Rimane disponibile con sette giorni recenti completi e tariffe configurate.
