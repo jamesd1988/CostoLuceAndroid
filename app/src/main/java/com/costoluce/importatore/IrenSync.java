@@ -1,19 +1,16 @@
 package com.costoluce.importatore;
 
-import android.app.Activity;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.view.View;
-import android.view.WindowInsets;
-import android.view.WindowManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -28,7 +25,12 @@ import java.io.InputStream;
 import java.util.Collections;
 import java.util.Scanner;
 
-public final class IrenSyncActivity extends Activity {
+final class IrenSync {
+    private final MainActivity host;
+    private final FrameLayout container;
+    private LinearLayout overlay;
+    private FrameLayout browserSlot;
+    private String message = "";
     private static final String HOST = "clienti.irenyou.gruppoiren.it";
     private static final String ORIGIN = "https://" + HOST;
     private static final String AREA = "/area-riservata/";
@@ -38,6 +40,7 @@ public final class IrenSyncActivity extends Activity {
     private WebView portal;
     private TextView status;
     private JSONObject account;
+    private String authProfile;
     private boolean submitted;
     private boolean openingContracts;
     private boolean multipleSupplies;
@@ -48,38 +51,18 @@ public final class IrenSyncActivity extends Activity {
     private long onContract;
     private long onBills;
 
-    @Override protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xff081d34);
-        if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(false);
-            root.setOnApplyWindowInsetsListener((view, insets) -> {
-                android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-                return insets;
-            });
-        }
-        setContentView(root);
-        Button close = new Button(this);
-        close.setText("Chiudi");
-        close.setAllCaps(false);
-        close.setOnClickListener(view -> finish());
-        root.addView(close);
-        status = new TextView(this);
-        status.setTextColor(0xffeef6ff);
-        status.setTextSize(15);
-        int padding = Math.round(14 * getResources().getDisplayMetrics().density);
-        status.setPadding(padding, padding, padding, padding);
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        root.addView(status);
-        status.setText("Accesso a IrenYou in corso…");
+    IrenSync(MainActivity host, FrameLayout container) {
+        this.host = host;
+        this.container = container;
+    }
 
+    void start() {
+        browserSlot = new FrameLayout(host);
+        browserSlot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        container.addView(browserSlot, 0, new FrameLayout.LayoutParams(-1, -1));
+        progress("Accesso a IrenYou in corso…", false);
         try {
-            account = IrenStore.credentials(this).readJson();
+            account = IrenStore.credentials(host).readJson();
             if (account == null) {
                 fail("Inserisci l’email e la password IREN nelle impostazioni.");
                 return;
@@ -89,9 +72,11 @@ public final class IrenSyncActivity extends Activity {
                 fail("Aggiorna Android System WebView o Chrome per collegare IREN.");
                 return;
             }
-            portal = new WebView(this);
-            WebViewCompat.setProfile(portal, account.getString("profile"));
+            portal = new WebView(host);
+            authProfile = account.getString("profile");
+            WebViewCompat.setProfile(portal, authProfile);
             portal.setSaveEnabled(false);
+            portal.setFocusable(false);
             if (Build.VERSION.SDK_INT >= 26) portal.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
             WebSettings settings = portal.getSettings();
             settings.setJavaScriptEnabled(true);
@@ -106,7 +91,7 @@ public final class IrenSyncActivity extends Activity {
             });
             WebViewCompat.addDocumentStartJavaScript(portal, script("iren-diagnostic.js") + "\n" + script("iren-sync.js"),
                     Collections.singleton(ORIGIN));
-            root.addView(portal, new LinearLayout.LayoutParams(-1, 0, 1));
+            browserSlot.addView(portal, new FrameLayout.LayoutParams(-1, -1));
             portal.loadUrl(ORIGIN + "/login");
             started = SystemClock.elapsedRealtime();
             timer.postDelayed(this::tick, 600);
@@ -116,7 +101,7 @@ public final class IrenSyncActivity extends Activity {
     }
 
     private String script(String name) throws Exception {
-        try (InputStream input = getAssets().open(name); Scanner reader = new Scanner(input, "UTF-8")) {
+        try (InputStream input = host.getAssets().open(name); Scanner reader = new Scanner(input, "UTF-8")) {
             reader.useDelimiter("\\A");
             return reader.next().replace("\uFEFF", "");
         }
@@ -130,7 +115,7 @@ public final class IrenSyncActivity extends Activity {
     }
 
     private void tick() {
-        if (finished || isFinishing() || portal == null) return;
+        if (finished || host.isFinishing() || portal == null) return;
         long now = SystemClock.elapsedRealtime();
         if (now - started >= TIMEOUT) {
             complete("IrenYou non ha completato tutte le richieste.");
@@ -141,7 +126,7 @@ public final class IrenSyncActivity extends Activity {
             portal.evaluateJavascript("typeof costoLuceIrenStep==='function'?JSON.stringify(costoLuceIrenStep("
                     + JSONObject.quote(stage) + ")):'{}'", result -> {
                 callbackPending = false;
-                if (finished || isFinishing()) return;
+                if (finished || host.isFinishing()) return;
                 try {
                     Object decoded = new org.json.JSONTokener(result == null ? "null" : result).nextValue();
                     if (decoded instanceof String) advance(new JSONObject((String) decoded));
@@ -164,19 +149,22 @@ public final class IrenSyncActivity extends Activity {
                         if ("false".equals(accepted)) submitted = false;
                         else account = null;
                     });
-                    status.setText("Accesso a IrenYou. Se il portale chiede una verifica, completala qui.");
+                    progress("Accesso a IrenYou…", false);
+                } else if (SystemClock.elapsedRealtime() - started > 15_000) {
+                    progress("IrenYou è in attesa. Apri la verifica se il portale richiede un intervento.", true);
                 }
                 break;
             case "signed-in":
                 if (!openingContracts) {
                     openingContracts = true;
-                    status.setText("Ricerca della fornitura luce…");
+                    progress("Ricerca della fornitura luce…", false);
                     portal.loadUrl(ORIGIN + AREA + "servizi-prodotti");
                 }
                 break;
             case "choose":
                 multipleSupplies = true;
-                status.setText("Hai più forniture luce. Tocca quella da aggiornare.");
+                progress("Scegli quale fornitura luce aggiornare.", true);
+                showPortal();
                 break;
             case "consumption":
                 readConsumption(update);
@@ -194,7 +182,7 @@ public final class IrenSyncActivity extends Activity {
         long now = SystemClock.elapsedRealtime();
         if (isFirstPoll) {
             onContract = now;
-            status.setText("Lettura dei consumi IREN…");
+            progress("Lettura dei consumi IREN…", false);
         }
         incoming.put("supply", update.getString("supply"));
         JSONObject data = update.optJSONObject("data");
@@ -211,7 +199,7 @@ public final class IrenSyncActivity extends Activity {
         }
         stage = "bills";
         onBills = now;
-        status.setText("Lettura delle bollette emesse…");
+        progress("Lettura delle bollette emesse…", false);
         portal.loadUrl(ORIGIN + AREA + "spese");
     }
 
@@ -232,36 +220,76 @@ public final class IrenSyncActivity extends Activity {
 
     private void complete(String note) {
         try {
-            if (IrenStore.update(this, incoming)) {
-                finished = true;
-                timer.removeCallbacksAndMessages(null);
-                if (!note.isEmpty()) android.widget.Toast.makeText(this, note, android.widget.Toast.LENGTH_LONG).show();
-                finish();
+            JSONObject current = IrenStore.credentials(host).readJson();
+            if (current == null || !authProfile.equals(current.optString("profile"))) {
+                fail("L’account IREN è cambiato durante l’aggiornamento.");
                 return;
             }
-        } catch (JSONException invalid) {
+            if (IrenStore.update(host, incoming)) {
+                dispose();
+                host.onIrenSyncFinished(note.isEmpty() ? "Dati IREN aggiornati." : note, false);
+                return;
+            }
+        } catch (Exception invalid) {
             fail("Impossibile salvare i dati IREN.");
             return;
         }
         fail(note.isEmpty() ? "Nessun dato IREN ricevuto. Verifica l’accesso e la fornitura luce." : note);
     }
 
-    private void fail(String message) {
-        finished = true;
-        account = null;
-        status.setText(message + " I dati salvati restano disponibili.");
-        timer.removeCallbacksAndMessages(null);
+    private void progress(String text, boolean verification) {
+        if (text.equals(message)) return;
+        message = text;
+        if (status != null) status.setText(text);
+        host.onIrenSyncStatus(text, true, verification, false);
     }
 
-    @Override protected void onDestroy() {
+    void showPortal() {
+        if (finished || portal == null || overlay != null) return;
+        overlay = new LinearLayout(host);
+        overlay.setOrientation(LinearLayout.VERTICAL);
+        overlay.setBackgroundColor(0xff081d34);
+        Button close = new Button(host);
+        close.setText("Torna all’app");
+        close.setAllCaps(false);
+        close.setOnClickListener(view -> hidePortal());
+        overlay.addView(close);
+        status = new TextView(host);
+        status.setTextColor(0xffeef6ff);
+        status.setText(message);
+        overlay.addView(status);
+        browserSlot.removeView(portal);
+        portal.setFocusable(true);
+        overlay.addView(portal, new LinearLayout.LayoutParams(-1, 0, 1));
+        container.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    boolean hidePortal() {
+        if (overlay == null) return false;
+        overlay.removeView(portal);
+        container.removeView(overlay);
+        overlay = null;
+        status = null;
+        portal.setFocusable(false);
+        browserSlot.addView(portal, new FrameLayout.LayoutParams(-1, -1));
+        return true;
+    }
+
+    private void fail(String text) {
+        dispose();
+        host.onIrenSyncFinished(text + " I dati salvati restano disponibili.", true);
+    }
+
+    void dispose() {
         finished = true;
         account = null;
         timer.removeCallbacksAndMessages(null);
         if (portal != null) {
-            if (portal.getParent() instanceof LinearLayout) ((LinearLayout) portal.getParent()).removeView(portal);
+            hidePortal();
+            browserSlot.removeView(portal);
             portal.destroy();
             portal = null;
         }
-        super.onDestroy();
+        if (browserSlot != null) container.removeView(browserSlot);
     }
 }

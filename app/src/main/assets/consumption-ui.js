@@ -1,6 +1,7 @@
 'use strict';
 function consumptionDetailModel(today=new Date()){
   const projected=billProjectionEnabled;
+  if(irenSelected&&!irenPriceReady)return {available:false,projected,reason:'Conferma le tariffe IREN per stimare il costo.'};
   if(projected){
     const forecast=calculateCurrentBillProjection(today);
     if(!forecast.available)return {available:false,projected,reason:forecast.code==='recent_days'?'Proiezione non disponibile: aspettare 7 giorni rilevati.':forecast.reason};
@@ -9,8 +10,9 @@ function consumptionDetailModel(today=new Date()){
   }
   if(String(byId('kwh').value).trim()==='')return {available:false,projected,reason:'Premi Aggiorna per acquisire i consumi del periodo corrente.'};
   const kwh=safeNumber(byId('kwh').value),measured=lastEnelImport&&lastEnelMonthly.length===months&&Math.abs(lastEnelMonthly.reduce((sum,m)=>sum+m.kwh,0)-kwh)<.02;
-  const tax=byId('resident').checked?(measured?lastEnelMonthly.reduce((sum,m)=>sum+taxableMonthly(m.kwh),0):months*taxableMonthly(kwh/months)):kwh;
-  const parts=calculateCosts(kwh,months,tax,measured?lastEnelMonthly.filter(m=>!m.future).length:months),last=latestRecordedConsumptionDate(today);
+  const irenMonths=irenSelected?irenCurrentMonths():[];
+  const tax=byId('resident').checked?(irenSelected?irenMonths.reduce((sum,m)=>sum+taxableMonthly(m.kwh),0):measured?lastEnelMonthly.reduce((sum,m)=>sum+taxableMonthly(m.kwh),0):months*taxableMonthly(kwh/months)):kwh;
+  const parts=calculateCosts(kwh,months,tax,irenSelected?selectedPeriod(months).filter(m=>new Date(m.year,m.month-1,1)<=today).length:measured?lastEnelMonthly.filter(m=>!m.future).length:months),last=latestRecordedConsumptionDate(today);
   return {available:true,projected,kwh,tax,parts,value:parts.total,scope:lastEnelImport&&last?'Stima al '+new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'}).format(last):'Stima attuale',hint:'Costi fissi, variabili, accisa e IVA configurate. Canone TV separato.'};
 }
 function renderConsumptionDetails(){

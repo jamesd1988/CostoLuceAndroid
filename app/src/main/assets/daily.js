@@ -7,7 +7,7 @@
     let reason='',recordedKwh=0;
     if(matches.length>1)reason='Dati mensili duplicati: aggiorna questo mese da Enel.';
     if(!reason&&source&&Array.isArray(source.daily))for(const record of source.daily){
-      if(!record||!Number.isInteger(record.day)||record.day<1||record.day>count||records.has(record.day)||!Number.isFinite(record.kwh)||record.kwh<0||!Number.isInteger(record.hourSamples)||record.hourSamples<1||record.hourSamples>25||(key===current&&record.day>today.getDate())){reason='Dettaglio giornaliero non valido: aggiorna questo mese da Enel.';break;}
+      if(!record||!Number.isInteger(record.day)||record.day<1||record.day>count||records.has(record.day)||!Number.isFinite(record.kwh)||record.kwh<0||(record.source!=='iren'&&(!Number.isInteger(record.hourSamples)||record.hourSamples<1||record.hourSamples>25))||(key===current&&record.day>today.getDate())){reason='Dettaglio giornaliero non valido: aggiorna questo mese da Enel.';break;}
       records.set(record.day,record);recordedKwh+=record.kwh;
     }
     if(reason){records.clear();recordedKwh=0;}

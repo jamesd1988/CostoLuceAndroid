@@ -29,7 +29,7 @@ function renderDailyMonth(){
   byId('dailyTitle').textContent=label.charAt(0).toUpperCase()+label.slice(1);byId('dailyTotal').textContent=data.monthKwh===null?'—':decimal(data.monthKwh,2)+' kWh';
   byId('dailyCoverage').textContent=data.availableDays+' / '+data.days.length;byId('dailyWarning').textContent=data.reason;byId('dailyWarning').hidden=!data.reason;
   byId('dailyRecorded').textContent=data.availableDays?'Somma letture giornaliere: '+decimal(data.recordedKwh,2)+' kWh.':'Nessuna lettura giornaliera acquisita.';
-  byId('dailyRefresh').href='costoluce://enel-month?year='+year+'&month='+month;
+  byId('dailyRefresh').href=irenSelected?'costoluce://iren-sync':'costoluce://enel-month?year='+year+'&month='+month;
   const current=today.getFullYear()*12+today.getMonth(),index=year*12+month-1;byId('dailyPrevious').disabled=index<=current-23;byId('dailyNext').disabled=index>=current;
   const projected=billProjectionEnabled?window.DailyUsage.withProjection(data,historyRows,today,window.BillProjection):null;
   const days=projected?projected.days:data.days;

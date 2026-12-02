@@ -33,6 +33,8 @@ public final class MainActivity extends Activity {
     private static final int PICK_INVOICE = 412;
     private static final int MAX_FILE_BYTES = 1_500_000;
     private WebView web;
+    private android.widget.FrameLayout calculatorContainer;
+    private IrenSync irenSync;
     private EnelAccountDialog accountDialog;
     private int preferredMonths = 2;
     private int preferredAnchor = 10;
@@ -79,6 +81,7 @@ public final class MainActivity extends Activity {
                 }
                 view.setPadding(left,top,right,bottom);return insets;
             });
+            calculatorContainer = container;
             setContentView(container);
             container.requestApplyInsets();
         } catch (RuntimeException | LinkageError error) {
@@ -97,10 +100,13 @@ public final class MainActivity extends Activity {
         try { uri = Uri.parse(url); } catch (Exception e) { return false; }
         if (!"costoluce".equalsIgnoreCase(uri.getScheme())) return false;
         String action = uri.getHost();
+        if ("iren-verify".equals(action)) {
+            if (isCalculatorPage() && irenSync != null) irenSync.showPortal();
+            return true;
+        }
         if ("iren-sync".equals(action)) {
             if (isCalculatorPage() && IrenStore.isSelected(this)) {
-                if (IrenStore.credentials(this).hasSaved()) startActivity(new Intent(this,IrenSyncActivity.class));
-                else showEnelConfiguration();
+                startIrenSync();
             }
             return true;
         }
@@ -323,6 +329,27 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void startIrenSync() {
+        if (irenSync != null || calculatorContainer == null) return;
+        if (!IrenStore.credentials(this).hasSaved()) {
+            showEnelConfiguration();
+            return;
+        }
+        irenSync = new IrenSync(this, calculatorContainer);
+        irenSync.start();
+    }
+
+    void onIrenSyncStatus(String message, boolean running, boolean verification, boolean error) {
+        if (isCalculatorPage()) web.evaluateJavascript("window.onIrenSyncStatus&&window.onIrenSyncStatus("
+                + JSONObject.quote(message)+","+running+","+verification+","+error+");",null);
+    }
+
+    void onIrenSyncFinished(String message, boolean error) {
+        irenSync = null;
+        deliverIren();
+        onIrenSyncStatus(message,false,false,error);
+    }
+
     private void deliverIren() {
         if (isCalculatorPage()) web.evaluateJavascript("window.onIrenNative&&window.onIrenNative("+IrenStore.isSelected(this)+","+IrenStore.read(this)+");",null);
     }
@@ -382,7 +409,8 @@ public final class MainActivity extends Activity {
                 },()->{
                     if(web!=null)web.evaluateJavascript("showView('settings');openSettingsPanel('account')",null);
                 });
-        accountDialog.onProviderChanged(ignored->deliverIren());
+        accountDialog.onProviderChanged(ignored->restoreWidgetSnapshot());
+        accountDialog.onIrenRefresh(this::startIrenSync);
         accountDialog.setOnDismissListener(ignored->accountDialog=null);
         accountDialog.show();
     }
@@ -539,6 +567,7 @@ public final class MainActivity extends Activity {
 
     /** The system no longer invokes onBackPressed on Android 16 with target 36. */
     private void handleBackNavigation(boolean modern){
+        if (irenSync != null && irenSync.hidePortal()) return;
         if(handlingBack||isFinishing()||isDestroyed())return;
         if(web!=null&&!HOME.equals(web.getUrl())&&!String.valueOf(web.getUrl()).startsWith(HOME+"#")){returnHome();return;}
         if(web==null){leaveCalculator(modern);return;}
@@ -557,6 +586,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if(android.os.Build.VERSION.SDK_INT>=33&&backCallback!=null){getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);backCallback=null;}
 
+        if(irenSync!=null){irenSync.dispose();irenSync=null;}
         if(accountDialog!=null)accountDialog.dismiss();
         background.shutdownNow();
         if (web != null) { web.destroy(); web = null; }

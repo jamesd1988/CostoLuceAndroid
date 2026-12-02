@@ -38,6 +38,9 @@ final class EnelAccountDialog extends Dialog {
     private final Runnable tools;
     private final boolean saved;
     private java.util.function.Consumer<String> providerChanged = ignored -> {};
+    private Runnable irenRefresh = () -> {};
+
+    void onIrenRefresh(Runnable callback) { irenRefresh = callback; }
 
     void onProviderChanged(java.util.function.Consumer<String> callback) {
         providerChanged = callback;
@@ -139,7 +142,7 @@ final class EnelAccountDialog extends Dialog {
             }catch(Exception invalid){irenError.setText("Impossibile salvare le credenziali IREN.");return;}
             providerChanged.accept("iren");
             dismiss();
-            activity().startActivity(new android.content.Intent(activity(),IrenSyncActivity.class));
+            irenRefresh.run();
         });
         add(irenOptions,iren,8);
         Button disconnect=new Button(getContext());

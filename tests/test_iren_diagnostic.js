@@ -156,3 +156,18 @@ assert.equal(autoWindow.costoLuceIrenStep('consumption').supply, 'test-fixture')
 assert.equal(dailyClicks, 1);
 assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid', 'fixture-secret'), false);
 console.log('Aggiornamento IREN: login, selezione luce e apertura dei consumi verificati con un portale simulato.');
+
+const {adapt} = require('../app/src/main/assets/iren-history');
+const {build} = require('../app/src/main/assets/daily');
+const {readReference} = require('../app/src/main/assets/projection');
+const desktopNow = new Date(2026, 11, 2);
+const adapted = adapt({
+    monthly:[{month:'2026-11',kwh:123.5,type:'Reale'}],
+    daily:Array.from({length:7},(_,i)=>({date:'2026-11-'+(23+i),kwh:9})),
+    invoices:[{issued:'2026-11-05',amount:131.13}]
+}, desktopNow);
+assert.equal(adapted.history[0].kwh,123.5);
+assert.equal(adapted.archive[0].status,'issued-date');
+assert.equal(adapted.archive[0].value,131.13);
+assert.equal(build(adapted.history,2026,11,desktopNow).days[22].kwh,9);
+assert.equal(readReference(adapted.history,desktopNow).available,false);

@@ -7,6 +7,7 @@ function setBillProjection(enabled){
   renderHistory();
 }
 function calculateCurrentBillProjection(today){
+  if(irenSelected&&!irenPriceReady)return {available:false,reason:'Conferma le tariffe IREN prima di calcolare la proiezione.',code:'rates'};
   return window.BillProjection.calculate({rows:historyRows,period:selectedPeriod(months,today),today,price:k=>calculateCosts(k,1,byId('resident').checked?taxableMonthly(k):k,1)});
 }
 function renderSummaryProjection(today=new Date()){
@@ -82,7 +83,7 @@ function renderProjectionControls(bill,rows){
   const missingDays=projected&&!result.available&&result.code==='recent_days';
   byId('billProjectionState').textContent=projected?(result.available?(bill?'Proiezione fattura completa basata sugli ultimi 7 giorni rilevati':'Proiezione mensile basata sugli ultimi 7 giorni rilevati'):missingDays?'Proiezione non disponibile: aspettare 7 giorni rilevati':'Proiezione non disponibile'):'Stima bolletta al '+(last?new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'}).format(last):'—');
   const hint=byId('billProjectionHint');hint.hidden=projected?(result.available||missingDays):Boolean(last);
-  hint.textContent=projected?(result.available?'':result.reason):(last?'':'Aggiorna Enel per acquisire l’ultimo giorno rilevato.');
+  hint.textContent=projected?(result.available?'':result.reason):(last?'':'Premi Aggiorna per acquisire l’ultimo giorno rilevato.');
   byId('billProjectionState').setAttribute('title',projected&&result.available?'Proiezione al '+projectionDate(result.to)+'. Riferimento: '+projectionDate(result.sampleFrom)+' – '+projectionDate(result.sampleTo)+'. Canone TV separato.':'');
   byId('historyBadge').textContent=projected?(result.available?'Proiezione fine periodo':'Proiezione non disponibile'):'Periodo in corso';
   sizeProjectionStatus();

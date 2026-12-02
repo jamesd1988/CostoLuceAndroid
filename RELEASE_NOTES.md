@@ -1,3 +1,3 @@
-# Costo Luce 6.24.15
+# Costo Luce 6.24.16
 
-L’account IREN si configura con email e password nelle impostazioni. Aggiorna apre la sessione ufficiale IrenYou, legge consumi e fatture disponibili e aggiorna i grafici. Eventuali verifiche richieste dal portale si completano nella stessa schermata.
+L’aggiornamento IREN si svolge dietro la Home. La verifica IrenYou è disponibile quando serve un intervento. IREN usa i grafici Bolletta, kWh e € della Home e il dettaglio giornaliero condiviso. Le fatture IrenYou senza competenza verificata sono mostrate per data di emissione.
