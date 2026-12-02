@@ -37,6 +37,11 @@ final class EnelAccountDialog extends Dialog {
     private final Connect connect;
     private final Runnable tools;
     private final boolean saved;
+    private java.util.function.Consumer<String> providerChanged = ignored -> {};
+
+    void onProviderChanged(java.util.function.Consumer<String> callback) {
+        providerChanged = callback;
+    }
     private EditText user,password,pod,number,fiscal;
     private CheckBox remember;
     private TextView error;
@@ -100,7 +105,7 @@ final class EnelAccountDialog extends Dialog {
         TextView providerLabel=text("Gestore",15,TEXT);providerLabel.setTypeface(null,Typeface.BOLD);add(providerCard,providerLabel,0);
         FrameLayout choice=new FrameLayout(getContext());choice.setBackground(background(FIELD,12));add(providerCard,choice,10);
         Spinner provider=new Spinner(getContext(),Spinner.MODE_DROPDOWN);provider.setTag("account-provider");provider.setContentDescription("Gestore della fornitura");provider.setBackgroundColor(Color.TRANSPARENT);provider.setPadding(0,0,dp(36),0);
-        provider.setAdapter(new ArrayAdapter<String>(getContext(),android.R.layout.simple_spinner_item,new String[]{"Enel"}){
+        provider.setAdapter(new ArrayAdapter<String>(getContext(),android.R.layout.simple_spinner_item,new String[]{"Enel","IREN"}){
             @Override public View getView(int position,View recycled,ViewGroup parent){TextView label=text(getItem(position),16,TEXT);label.setPadding(dp(12),dp(12),dp(12),dp(12));label.setGravity(Gravity.CENTER_VERTICAL);return label;}
             @Override public View getDropDownView(int position,View recycled,ViewGroup parent){TextView label=text(getItem(position),16,TEXT);label.setPadding(dp(16),dp(16),dp(16),dp(16));label.setBackgroundColor(FIELD);return label;}
         });
@@ -111,7 +116,9 @@ final class EnelAccountDialog extends Dialog {
         iren.setAllCaps(false);
         iren.setText("Diagnostica IREN · beta");
         iren.setOnClickListener(v->activity().startActivity(new android.content.Intent(activity(),IrenDiagnosticActivity.class)));
-        add(providerCard,iren,8);
+        LinearLayout irenOptions=card(content);
+        add(irenOptions,text("Accesso sul portale ufficiale IrenYou. Apri Aggiorna dalla Home per importare consumi e fatture.",14,TEXT),0);
+        add(irenOptions,iren,8);
 
         LinearLayout account=card(content);account.setTag("account-card");TextView heading=text("Account Enel e dati della fornitura",15,TEXT);heading.setTypeface(null,Typeface.BOLD);add(account,heading,0);
         user=field(account,"Email account Enel","nome@esempio.it",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,"account-user");
@@ -145,6 +152,25 @@ final class EnelAccountDialog extends Dialog {
         TextView disclosure=text("Come funziona il collegamento  ⌄",13,MUTED);disclosure.setMinHeight(dp(48));disclosure.setGravity(Gravity.CENTER_VERTICAL);add(content,disclosure,10);
         TextView explanation=text("Collegamento sperimentale e non ufficiale. L’accesso può richiedere verifiche aggiuntive. Recupera il periodo impostato in Tariffe e lo storico disponibile, incluso il mese corrente.",12,MUTED);explanation.setVisibility(View.GONE);add(content,explanation,0);disclosure.setOnClickListener(v->{boolean open=explanation.getVisibility()!=View.VISIBLE;explanation.setVisibility(open?View.VISIBLE:View.GONE);disclosure.setText(open?"Come funziona il collegamento  ⌃":"Come funziona il collegamento  ⌄");});
         TextView advanced=text("Diagnostica e strumenti account  ›",13,TEAL);advanced.setTag("account-tools");advanced.setMinHeight(dp(48));advanced.setGravity(Gravity.CENTER_VERTICAL);add(content,advanced,4);advanced.setOnClickListener(v->{dismiss();tools.run();});
+        Runnable renderProvider=()->{
+            boolean isIren=provider.getSelectedItemPosition()==1;
+            irenOptions.setVisibility(isIren?View.VISIBLE:View.GONE);
+            for(View view:new View[]{account,safety,submit,disclosure,advanced})view.setVisibility(isIren?View.GONE:View.VISIBLE);
+            if(isIren){error.setVisibility(View.GONE);explanation.setVisibility(View.GONE);}
+        };
+        provider.setSelection(IrenStore.isSelected(getContext())?1:0);
+        renderProvider.run();
+        provider.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
+                renderProvider.run();
+                boolean next=position==1;
+                if(next!=IrenStore.isSelected(getContext())){
+                    IrenStore.select(getContext(),next);
+                    providerChanged.accept(next?"iren":"enel");
+                }
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
         setContentView(root);window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);root.requestFocus();root.requestApplyInsets();
     }
 }

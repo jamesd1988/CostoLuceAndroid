@@ -126,6 +126,14 @@
     .widgetcard select{display:block;width:100%;min-height:48px;padding:12px 14px;border:1px solid #31557d;border-radius:14px;background:#0a2442;color:#f4f8ff;font-size:14px;font-family:inherit;outline-color:#64e7cf}
     .widgetcard select option{background:#0a2442;color:#f4f8ff}
     .archive-tools{margin-top:18px;font-size:12px;color:#c9d9ee}.archive-tools>summary{min-height:44px;display:list-item;padding:12px 0;cursor:pointer}.archive-tools .chart-note{font-size:11px}
+
+  .iren-dashboard{display:none}
+  .iren-selected .iren-dashboard{display:block}
+  .iren-selected #homeSync,.iren-selected #page-home > .result,.iren-selected #page-home > .history-card,.iren-selected #page-consumption > :not(.iren-dashboard):not(h2){display:none}
+  .iren-dashboard .sync-bar{display:flex;align-items:center;justify-content:space-between}
+  .iren-dashboard .sync-bar .mainbtn{width:auto;margin:0;padding:12px 18px}
+  .iren-dashboard .history-chart{min-width:100%}
+  .iren-dashboard .iren-credit{background:#9cdff2}
 </style>
 <link rel="stylesheet" href="tariffe-ui.css"><link rel="stylesheet" href="projection.css"><link rel="stylesheet" href="daily.css">
 <link rel="stylesheet" href="sync-ui.css"><link rel="stylesheet" href="consumption-ui.css"><link rel="stylesheet" href="settings-ui.css"><link rel="stylesheet" href="responsive-ui.css"></head>
@@ -277,6 +285,7 @@
     if(name==='rates'){fillRates();if(legacyPeriod&&typeof openTariffPanel==='function')openTariffPanel('billing');}
     if(name==='home'){renderHistory();if(chartMode==='bill')ensureAnnualHistory()}
     if(name==='consumption'&&typeof renderConsumptionDetails==='function')renderConsumptionDetails();
+    if(typeof window.showIrenForView==='function')window.showIrenForView(name);
     if(typeof window.scrollTo==='function')window.scrollTo(0,0);
   }
   function chartScale(max){if(max<=0)return 1;const base=Math.pow(10,Math.floor(Math.log10(max/4)));const step=[1,2,5,10].find(n=>n*base>=max/4)*base;return step*4}
@@ -1022,5 +1031,6 @@
 <script src="consumption-ui.js"></script>
 <script src="settings-ui.js"></script>
 <script src="responsive-ui.js"></script>
+<script src="iren-dashboard.js"></script>
 </body>
 </html>

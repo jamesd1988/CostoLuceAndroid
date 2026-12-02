@@ -97,6 +97,12 @@ public final class MainActivity extends Activity {
         try { uri = Uri.parse(url); } catch (Exception e) { return false; }
         if (!"costoluce".equalsIgnoreCase(uri.getScheme())) return false;
         String action = uri.getHost();
+        if ("iren-sync".equals(action)) {
+            if (isCalculatorPage() && IrenStore.isSelected(this)) {
+                startActivity(new Intent(this,IrenDiagnosticActivity.class).putExtra("import",true));
+            }
+            return true;
+        }
         if("enel-invoice-profile".equals(action)){if(web!=null&&HOME.equals(web.getUrl()))showInvoiceProfile();return true;}
         if ("invoice-import".equals(action)) {
             if(web!=null&&HOME.equals(web.getUrl())){
@@ -171,7 +177,7 @@ public final class MainActivity extends Activity {
             return true;
         }
         if ("enel-history".equals(action)) {
-            if(web==null||!HOME.equals(web.getUrl())||enelBusy)return true;
+            if(web==null||!HOME.equals(web.getUrl())||enelBusy||IrenStore.isSelected(this))return true;
             CostoLuceWidgetProvider.WidgetConfiguration c=CostoLuceWidgetProvider.readConfiguration(this);
             if(c==null||!CostoLuceWidgetProvider.annualHistoryDue(this,c.months,c.anchor))return true;
             if(!new EnelCredentialStore(this).hasSaved()){enelStatus("Collega Enel e salva le credenziali cifrate per recuperare lo storico annuale.",false);return true;}
@@ -229,6 +235,7 @@ public final class MainActivity extends Activity {
     /** Restore the latest validated widget value when the user opens the app. */
     void restoreWidgetSnapshot() {
         if (web == null || web.getUrl() == null || !web.getUrl().startsWith(HOME)) return;
+        deliverIren();
         deliverInvoices(InvoiceStore.status(this));
         deliverArera(AreraRepository.state(this,""),false);
         checkArera(false);
@@ -315,6 +322,10 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void deliverIren() {
+        if (isCalculatorPage()) web.evaluateJavascript("window.onIrenNative&&window.onIrenNative("+IrenStore.isSelected(this)+","+IrenStore.read(this)+");",null);
+    }
+
     private void enelStatus(String message, boolean error) {
         if (web == null || web.getUrl() == null || !web.getUrl().startsWith(HOME)) return;
         web.evaluateJavascript("window.onEnelStatus(" + JSONObject.quote(message) + ", " + (error ? "true" : "false") + "," + enelBusy + ");", null);
@@ -370,6 +381,7 @@ public final class MainActivity extends Activity {
                 },()->{
                     if(web!=null)web.evaluateJavascript("showView('settings');openSettingsPanel('account')",null);
                 });
+        accountDialog.onProviderChanged(ignored->deliverIren());
         accountDialog.setOnDismissListener(ignored->accountDialog=null);
         accountDialog.show();
     }

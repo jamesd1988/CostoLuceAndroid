@@ -4,13 +4,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require.resolve('../app/src/main/assets/iren-diagnostic.js'), 'utf8');
-const { responseKind, normalizeMonthly, normalizeDaily, normalizeBill } = require('../app/src/main/assets/iren-diagnostic');
+const { responseKind, normalizeMonthly, normalizeDaily, normalizeBill, normalizeInvoices } = require('../app/src/main/assets/iren-diagnostic');
 
 assert.equal(responseKind('/v3/api/getConsumi?contractId=test', 'GET'), 'monthly');
 assert.equal(responseKind('https://other.invalid/v3/api/getConsumi', 'GET'), undefined);
 assert.equal(responseKind('/v3/api/getConsumi', 'POST'), undefined);
 assert.equal(responseKind('/v3/api/contatori2g/consumi-extra', 'GET'), undefined);
 assert.equal(responseKind('/v3/api/login', 'GET'), undefined);
+assert.equal(responseKind('/v3/api/archivio-bollette-p', 'POST'), 'invoices');
+assert.equal(responseKind('/v3/api/archivio-bollette-p', 'GET'), undefined);
 
 const month = {status: {codice: '000'}, data: [
     {2025: {12: {F1: '100', tipoLettura: 'Reale'}}},
@@ -42,6 +44,13 @@ assert.deepEqual(normalizeBill(bill), {issued: '2026-11-20', amount: 105.5, outs
 assert.equal(normalizeBill({data: {fatturaBean: {importoFattura: 101}}}).tvFee, null);
 assert.equal(normalizeBill({data: {fatturaBean: {importoResiduo: 0}}}), null);
 
+const archive = {status: {codice: '000'}, data: {fatture: [
+    {commodity: 'ELE', nome: 'fake-1', dataEmissione: '05.11.2026', importoFattura: 105.5, importoResiduo: 0},
+    {commodity: 'GAS', nome: 'fake-2', dataEmissione: '05.11.2026', importoFattura: 70},
+    {commodity: 'ELE', flagMultiCommodity: 'Y', nome: 'fake-3', dataEmissione: '05.11.2026', importoFattura: 80}
+]}};
+assert.deepEqual(normalizeInvoices(archive), [{id: 'fake-1', issued: '2026-11-05', amount: 105.5}]);
+
 class FakeRequest extends EventTarget {
     open(method, url) { this.responseURL = new URL(url, location.origin).href; }
     send() {}
@@ -57,15 +66,15 @@ const browser = {window: {}, location, XMLHttpRequest: FakeRequest, URL};
 browser.window.top = browser.window;
 vm.runInNewContext(source, browser);
 
-function request(url) {
+function request(url, method = 'GET') {
     const xhr = new FakeRequest();
-    xhr.open('GET', url);
+    xhr.open(method, url);
     xhr.send();
     return xhr;
 }
 function snapshot() { return JSON.parse(browser.window.costoLuceIrenSnapshot()); }
 request('/v3/api/login').complete({password: 'fixture'});
-assert.deepEqual(snapshot(), {});
+assert.deepEqual(snapshot(), {view: null});
 request('/v3/api/getConsumi').complete(month);
 assert.equal(snapshot().monthly[1].kwh, 12.5);
 const earlier = request('/v3/api/contatori2g/consumi');

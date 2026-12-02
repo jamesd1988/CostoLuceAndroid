@@ -5,14 +5,16 @@
     const endpoints = new Map([
         ['/v3/api/getConsumi', 'monthly'],
         ['/v3/api/contatori2g/consumi', 'daily'],
-        ['/v3/api/dettaglio-bolletta', 'bill']
+        ['/v3/api/dettaglio-bolletta', 'bill'],
+        ['/v3/api/archivio-bollette-p', 'invoices']
     ]);
 
     function responseKind(url, method) {
         try {
             const parsed = new URL(url, origin);
-            return method.toUpperCase() === 'GET' && parsed.origin === origin
-                ? endpoints.get(parsed.pathname) : undefined;
+            if (parsed.origin !== origin) return undefined;
+            const kind = endpoints.get(parsed.pathname);
+            return method.toUpperCase() === (kind === 'invoices' ? 'POST' : 'GET') ? kind : undefined;
         } catch {
             return undefined;
         }
@@ -31,7 +33,7 @@
         return values.reduce((total, value) => total + (value ?? 0), 0);
     }
 
-    function normalizeMonthly(payload) {
+    function normalizeMonthly(payload, limit = 3) {
         // IrenYou sends a list of year maps. Also accept a single year map.
         const groups = Array.isArray(payload?.data) ? payload.data : [payload?.data];
         const monthsByDate = new Map();
@@ -39,7 +41,7 @@
             for (const entry of readMonthGroup(group)) monthsByDate.set(entry.month, entry);
         }
         return Array.from(monthsByDate.values())
-            .sort((a, b) => b.month.localeCompare(a.month)).slice(0, 3);
+            .sort((a, b) => b.month.localeCompare(a.month)).slice(0, limit);
     }
 
     function readMonthGroup(group) {
@@ -81,13 +83,34 @@
         };
     }
 
+    function issuedDate(value) {
+        if (typeof value !== 'string') return null;
+        const iso = value.match(/^(\d{4}-\d{2}-\d{2})(?=T|\s|$)/);
+        if (iso) return iso[1];
+        const local = value.match(/^(\d{2})[./-](\d{2})[./-](\d{4})$/);
+        return local ? local[3] + '-' + local[2] + '-' + local[1] : null;
+    }
+
+    function normalizeInvoices(payload) {
+        if (payload?.status?.codice !== '000' || !Array.isArray(payload.data?.fatture)) return [];
+        const bills = [];
+        for (const row of payload.data.fatture) {
+            if (row?.commodity !== 'ELE' || row.flagMultiCommodity === 'Y') continue;
+            const issued = issuedDate(row.dataEmissione);
+            const amount = number(row.importoFattura);
+            const id = typeof row.nome === 'string' ? row.nome : '';
+            if (issued && amount !== null && id.length > 0 && id.length <= 64) bills.push({id, issued, amount});
+        }
+        return bills.slice(0, 60);
+    }
+
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = { responseKind, normalizeMonthly, normalizeDaily, normalizeBill };
+        module.exports = { responseKind, normalizeMonthly, normalizeDaily, normalizeBill, normalizeInvoices };
     }
     if (typeof window === 'undefined' || location.origin !== origin || window !== window.top) return;
 
     const snapshot = {};
-    const parsers = { monthly: normalizeMonthly, daily: normalizeDaily, bill: normalizeBill };
+    const parsers = { monthly: payload => normalizeMonthly(payload, 24), daily: normalizeDaily, bill: normalizeBill, invoices: normalizeInvoices };
     const latestRequest = {};
     const nativeOpen = XMLHttpRequest.prototype.open;
     const nativeSend = XMLHttpRequest.prototype.send;
@@ -107,7 +130,7 @@
             delete snapshot[kind];
             this.addEventListener('loadend', () => {
                 if (latestRequest[kind] !== request || this.status < 200 || this.status >= 300
-                    || responseKind(this.responseURL, 'GET') !== kind) return;
+                    || responseKind(this.responseURL, kind === 'invoices' ? 'POST' : 'GET') !== kind) return;
                 try {
                     const payload = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
                     snapshot[kind] = parsers[kind](payload);
@@ -120,6 +143,10 @@
     };
 
     Object.defineProperty(window, 'costoLuceIrenSnapshot', {
-        value: () => location.pathname.startsWith('/area-riservata/') ? JSON.stringify(snapshot) : '{}'
+        value: () => {
+            if (!location.pathname.startsWith('/area-riservata/')) return '{}';
+            const view = location.pathname === '/area-riservata/spese' ? 'invoices' : null;
+            return JSON.stringify({...snapshot, view});
+        }
     });
 })();

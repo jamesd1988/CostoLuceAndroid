@@ -37,9 +37,11 @@ public final class IrenDiagnosticActivity extends Activity {
     private static final int BACKGROUND = 0xff081d34;
     private static final int TEXT = 0xffeef6ff;
     private WebView portal;
+    private final JSONObject staged = new JSONObject();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        boolean importMode = getIntent().getBooleanExtra("import", false);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -60,11 +62,11 @@ public final class IrenDiagnosticActivity extends Activity {
         root.addView(header);
         Button close = button("Chiudi", this::finish);
         header.addView(close);
-        TextView title = label("Diagnostica IREN · beta", 18);
+        TextView title = label(importMode ? "Aggiorna da IREN" : "Diagnostica IREN · beta", 18);
         title.setPadding(dp(8), dp(6), dp(8), dp(6));
         header.addView(title);
 
-        TextView status = label("Accedi a IrenYou. Apri lo storico, il dettaglio giornaliero e una bolletta luce, poi tocca Leggi dati.", 13);
+        TextView status = label(importMode ? "Apri lo Storico consumi della fornitura luce o l’archivio Bollette. Poi tocca Usa nei grafici." : "Accedi a IrenYou. Apri lo storico, il dettaglio giornaliero e una bolletta luce, poi tocca Leggi dati.", 13);
         status.setPadding(dp(12), dp(4), dp(12), dp(8));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         root.addView(status);
@@ -103,7 +105,15 @@ public final class IrenDiagnosticActivity extends Activity {
         });
         WebViewCompat.addDocumentStartJavaScript(portal, script, Collections.singleton(ORIGIN));
         root.addView(portal, new LinearLayout.LayoutParams(-1, 0, 1));
-        root.addView(button("Leggi dati", this::readSnapshot));
+        if (importMode) {
+            LinearLayout links = new LinearLayout(this);
+            links.addView(button("Forniture", () -> navigate("/area-riservata/servizi-prodotti")),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            links.addView(button("Bollette", () -> navigate("/area-riservata/spese")),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            root.addView(links);
+        }
+        root.addView(button(importMode ? "Usa nei grafici" : "Leggi dati", () -> readSnapshot(importMode)));
         portal.loadUrl(ORIGIN + "/login");
     }
 
@@ -112,7 +122,43 @@ public final class IrenDiagnosticActivity extends Activity {
                 && (url.getPort() == -1 || url.getPort() == 443);
     }
 
-    private void readSnapshot() {
+    private void navigate(String path) {
+        collect(snapshot -> {
+            stage(snapshot);
+            portal.loadUrl(ORIGIN + path);
+        });
+    }
+
+    private void readSnapshot(boolean importMode) {
+        collect(snapshot -> {
+            if (!importMode) {
+                showSnapshot(snapshot);
+                return;
+            }
+            stage(snapshot);
+            if (IrenStore.update(this, staged)) {
+                setResult(RESULT_OK);
+                finish();
+            } else {
+                new AlertDialog.Builder(this).setMessage("Apri Storico consumi della fornitura luce o Bollette, attendi il caricamento e riprova.")
+                        .setPositiveButton("Chiudi", null).show();
+            }
+        });
+    }
+
+    private void stage(JSONObject snapshot) throws JSONException {
+        for (String section : new String[]{"monthly", "daily", "invoices"}) {
+            JSONArray rows = snapshot.optJSONArray(section);
+            if (rows != null && rows.length() > 0) staged.put(section, rows);
+        }
+        staged.put("view", snapshot.optString("view", ""));
+    }
+
+    private interface SnapshotAction {
+        void run(JSONObject snapshot) throws JSONException;
+    }
+
+    private void collect(SnapshotAction action) {
         String url = portal.getUrl();
         if (url == null || !isOfficial(Uri.parse(url))) return;
         portal.evaluateJavascript(
@@ -121,7 +167,8 @@ public final class IrenDiagnosticActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     try {
                         Object decoded = new JSONTokener(result == null ? "null" : result).nextValue();
-                        showSnapshot(decoded instanceof String ? new JSONObject((String) decoded) : new JSONObject());
+                        JSONObject snapshot = decoded instanceof String ? new JSONObject((String) decoded) : new JSONObject();
+                        action.run(snapshot);
                     } catch (JSONException exception) {
                         new AlertDialog.Builder(this).setMessage("Risposta IrenYou non leggibile.").setPositiveButton("Chiudi", null).show();
                     }
@@ -135,7 +182,7 @@ public final class IrenDiagnosticActivity extends Activity {
         StringBuilder report = new StringBuilder("Storico consumi");
         JSONArray months = snapshot.optJSONArray("monthly");
         if (months == null || months.length() == 0) report.append("\nApri Storico consumi nella fornitura luce.");
-        else for (int i = 0; i < months.length(); i++) {
+        else for (int i = 0; i < Math.min(3, months.length()); i++) {
             JSONObject month = months.getJSONObject(i);
             report.append('\n').append(month.getString("month")).append("   ")
                     .append(energy.format(month.getDouble("kwh"))).append(" kWh");

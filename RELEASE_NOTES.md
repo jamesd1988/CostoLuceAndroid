@@ -1,3 +1,3 @@
-# Costo Luce 6.24.13
+# Costo Luce 6.24.14
 
-Corretto il riepilogo dello storico mensile in Diagnostica IREN. Ora legge anche i gruppi di consumi che IrenYou restituisce come elenco di anni.
+In Impostazioni puoi selezionare Enel o IREN. Dal pulsante Aggiorna di IREN puoi entrare nel portale e trasferire ai grafici le letture mensili, la settimana giornaliera e gli importi delle bollette luce visualizzate nell’archivio. I dati dei due gestori sono salvati separatamente.
