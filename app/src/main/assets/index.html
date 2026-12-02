@@ -375,7 +375,7 @@
   }
   function monthlyEuroHistory(today){
     const first=selectedPeriod(months,today)[0],boundary=first.year*12+first.month,archive=monthlyHistory(today),attributed=new Map(),conflicts=new Set(),covered=new Set();
-    if(irenSelected&&!irenPriceReady)return archive.map(row=>({...row,available:false,value:0}));
+    const canEstimate=!irenSelected||irenPriceReady;
     const previousCycleComplete=archive.filter(row=>{
       const key=row.year*12+row.month;
       return key>=boundary-months&&key<boundary;
@@ -390,9 +390,14 @@
     }
     return archive.map(row=>{
       const key=row.year*12+row.month;
-      if(key>=boundary)return {...row,value:row.available?monthlyCost(row.kwh):0,status:'forecast'};
+      if(key>=boundary)return {...row,available:row.available&&canEstimate,value:row.available&&canEstimate?monthlyCost(row.kwh):0,status:'forecast'};
       const part=conflicts.has(key)?null:attributed.get(key);
       if(part)return {...row,...part};
+      if(irenSelected){
+        const measuredMonth=row.available&&!row.dailyOnly&&Number.isFinite(row.kwh)&&row.kwh>=0;
+        if(canEstimate&&measuredMonth)return {...row,value:monthlyCost(row.kwh),status:'historical-estimate'};
+        return {...row,available:false,value:0,status:'missing'};
+      }
       if(key>=boundary-months&&!covered.has(key)&&row.available&&Number.isFinite(row.kwh)&&row.kwh>=0)return {...row,value:monthlyCost(row.kwh),status:'pending',partial:!previousCycleComplete};
       return {...row,available:false,value:0,status:'missing'};
     });
@@ -411,7 +416,7 @@
     const axis=byId("historyAxis");axis.innerHTML="";for(let tick=4;tick>=0;tick--){const label=document.createElement("span");label.style.top=((4-tick)/4*100)+'%';label.textContent=rows.some(r=>r.available)?decimal(max*tick/4,max<4?1:0):tick===0?"0":"";axis.appendChild(label)}
     const descriptions=[];
     rows.forEach((r,i)=>{const drilldown=!bill&&typeof openMonthDaily==='function';const col=document.createElement(drilldown?'button':'div');if(drilldown){col.type='button';col.setAttribute('aria-label','Apri consumi giornalieri di '+italianMonth(r.year,r.month));col.addEventListener('click',()=>openMonthDaily(r.year,r.month));}col.className='history-col'+((kwhMode?r.projection:r.status==='forecast')?' current':'');
-      const track=document.createElement('div');track.className='history-track';const value=document.createElement('strong');if(r.status==='allocated')col.setAttribute('title','Ripartito da fattura '+r.invoiceFrom+' – '+r.invoiceTo+': '+(r.allocationMethod==='fixed+kwh'?'quote fisse distribuite tra i mesi; parte restante proporzionale ai kWh':'totale proporzionale ai kWh')+'. Totale fattura '+euro(r.invoiceTotalCents/100));value.textContent=r.available?(r.projection||r.status==='pending'?'≈ ':'')+(kwhMode?decimal(values[i],1):euro(values[i])):'—';track.appendChild(value);
+      const track=document.createElement('div');track.className='history-track';const value=document.createElement('strong');if(r.status==='allocated')col.setAttribute('title','Ripartito da fattura '+r.invoiceFrom+' – '+r.invoiceTo+': '+(r.allocationMethod==='fixed+kwh'?'quote fisse distribuite tra i mesi; parte restante proporzionale ai kWh':'totale proporzionale ai kWh')+'. Totale fattura '+euro(r.invoiceTotalCents/100));value.textContent=r.available?(r.projection||r.status==='pending'||r.status==='historical-estimate'?'≈ ':'')+(kwhMode?decimal(values[i],1):euro(values[i])):'—';track.appendChild(value);
       if(r.available){const bar=document.createElement('div');bar.className='history-bar'+(r.projection?' projected':'');bar.style.height=(Math.max(0,values[i])/max*115)+'px';
         if(r.projection){
           const known=Number.isFinite(r.actualValue),actual=known?Math.max(0,r.actualValue):0,share=values[i]>0?Math.min(1,actual/values[i]):0;
@@ -422,7 +427,11 @@
         track.appendChild(bar)}
       col.appendChild(track);const name=document.createElement('span');name.textContent=r.label||italianMonth(r.year,r.month).slice(0,3);const year=document.createElement('span');year.textContent=r.years||String(r.year);name.appendChild(year);col.appendChild(name);
       const status=document.createElement('small');
-      if(r.status==='pending'){
+      if(r.status==='historical-estimate'){
+        col.className+=' pending-invoice';
+        status.textContent='Stima storica';
+        col.setAttribute('title','Stima con i consumi mensili disponibili e le tariffe IREN attualmente salvate.');
+      }else if(r.status==='pending'){
         if(r.available)col.className+=r.partial?' current':' pending-invoice';
         status.textContent=r.available?(r.partial?'Stima parziale':'In attesa fattura'):'Fattura in attesa';
         col.setAttribute('title',r.available?(r.partial?'Stima parziale: il periodo contiene letture Enel incomplete.':'Letture complete. Stima con le tariffe salvate in attesa della fattura Enel.'):'Fattura Enel non ancora acquisita e dati insufficienti per la stima.');
@@ -437,7 +446,7 @@
       byId('invoiceTools').hidden=true;
       byId('billPricingNotice').hidden=true;
       const note=byId('historyIrenNote');note.hidden=kwhMode;
-      note.textContent=(bill?'Importi originali per data di emissione, inclusi eventuali addebiti in fattura. La competenza non è disponibile.':'La ripartizione in euro richiede le date di competenza della fattura.')+(!irenPriceReady?' Per le stime, conferma le tariffe IREN.':'');
+      note.textContent=(bill?'Importi originali per data di emissione, inclusi eventuali addebiti in fattura. La competenza non è disponibile.':'Stime storiche basate sui kWh del mese e sulle tariffe IREN attualmente salvate. Gli importi delle fatture emesse sono in Bolletta.')+(!irenPriceReady?' Per le stime, conferma le tariffe IREN.':'');
     }else if(byId('historyIrenNote'))byId('historyIrenNote').hidden=true;
   }
   window.onHistoryNative=function(rows,savedAt){if(irenSelected)return;historyRows=Array.isArray(rows)?rows:[];byId('historyUpdated').textContent=savedAt?new Intl.DateTimeFormat('it-IT',{dateStyle:'short',timeStyle:'short'}).format(new Date(savedAt)):'Nessuna lettura disponibile';renderHistory();if(chartMode==='bill')ensureAnnualHistory()};

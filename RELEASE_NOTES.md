@@ -1,3 +1,3 @@
-# Costo Luce 6.24.18
+# Costo Luce 6.24.19
 
-La proiezione IREN usa sette totali giornalieri consecutivi pubblicati da IrenYou, anche se il periodo corrente è appena iniziato. In Consumi, quando il periodo corrente è senza letture, è disponibile il dettaglio del costo stimato per l’ultimo mese con letture. Aggiorna importa i mesi disponibili, scorre all’indietro nel calendario dei consumi e conserva lo storico già acquisito.
+La scheda € mostra anche le stime dei mesi IREN precedenti con consumi mensili e tariffe confermate. Gli importi sono contrassegnati come stime storiche. Le quote attribuite a una fattura hanno la precedenza.

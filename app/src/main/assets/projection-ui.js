@@ -86,7 +86,7 @@ function renderProjectionControls(bill,rows){
   byId('billProjectionControls').hidden=false;byId('billProjectionToggle').checked=billProjectionEnabled;
   const irenMonthlyCosts=irenSelected&&chartMode==='eur';
   byId('billProjectionState').hidden=!bill&&!billProjectionEnabled&&!irenMonthlyCosts;byId('historyBadge').hidden=bill||billProjectionEnabled||irenMonthlyCosts;
-  if(!bill&&!billProjectionEnabled){if(irenMonthlyCosts)byId('billProjectionState').textContent='Lo storico € richiede il periodo di competenza delle fatture.';byId('billProjectionHint').hidden=true;sizeProjectionStatus();return;}
+  if(!bill&&!billProjectionEnabled){if(irenMonthlyCosts)byId('billProjectionState').textContent=irenPriceReady?'Storico stimato con le tariffe salvate':'Conferma le tariffe IREN per stimare lo storico.';byId('billProjectionHint').hidden=true;sizeProjectionStatus();return;}
   if(!lastBillProjection)lastBillProjection=calculateCurrentBillProjection(new Date(),chartMode==='kwh');
   const result=lastBillProjection,projected=billProjectionEnabled,last=latestRecordedConsumptionDate();
   const missingDays=projected&&!result.available&&result.code==='recent_days';

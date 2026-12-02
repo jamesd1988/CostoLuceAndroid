@@ -75,3 +75,29 @@ for(const test of allocationCases){
  const rows=ctx.splitInvoiceMonths(invoice,archive);assert.deepEqual(Array.from(rows,r=>r.allocatedCents),test.expected,test.name);if(rows.length)assert.equal(rows.reduce((s,r)=>s+r.allocatedCents,0),test.total);
 }
 console.log('PASS: monthly invoice attribution, fixed shares, exact cents, missing/partial/zero data, quarters and year boundaries');
+
+vm.runInContext(`
+  setMonths(1,12); irenSelected=true; irenPriceReady=true;
+  historyRows=[
+    {year:2026,month:9,kwh:143,available:true,partial:false},
+    {year:2026,month:10,kwh:172,available:true,partial:false},
+    {year:2026,month:11,kwh:278,available:true,partial:false},
+    {year:2026,month:8,kwh:17,available:true,partial:true,dailyOnly:true}
+  ];
+  issuedInvoices=[];
+`,ctx);
+const irenToday=new Date(2026,11,2,12);
+const irenMonths=()=>ctx.monthlyEuroHistory(irenToday);
+for(const [month,kwh] of [[9,143],[10,172],[11,278]]){
+    const row=irenMonths().find(row=>row.month===month&&row.year===2026);
+    assert.equal(row.status,'historical-estimate');
+    assert.equal(row.value,ctx.monthlyCost(kwh));
+}
+assert.equal(irenMonths().find(row=>row.month===8&&row.year===2026).available,false);
+assert.equal(irenMonths().find(row=>row.month===12&&row.year===2026).available,false);
+vm.runInContext("irenPriceReady=false;issuedInvoices=[{from:'2026-09-01',to:'2026-09-30',electricityCents:4567}]",ctx);
+assert.equal(irenMonths().find(row=>row.month===9&&row.year===2026).value,45.67);
+assert.equal(irenMonths().find(row=>row.month===10&&row.year===2026).available,false);
+vm.runInContext('irenPriceReady=true',ctx);
+assert.equal(irenMonths().find(row=>row.month===9&&row.year===2026).status,'issued');
+console.log('PASS: IREN historical cost estimates, confirmed tariffs and invoice precedence');
