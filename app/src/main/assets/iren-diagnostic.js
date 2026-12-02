@@ -32,7 +32,18 @@
     }
 
     function normalizeMonthly(payload) {
-        return Object.entries(payload?.data || {})
+        // IrenYou sends a list of year maps. Also accept a single year map.
+        const groups = Array.isArray(payload?.data) ? payload.data : [payload?.data];
+        const monthsByDate = new Map();
+        for (const group of groups) {
+            for (const entry of readMonthGroup(group)) monthsByDate.set(entry.month, entry);
+        }
+        return Array.from(monthsByDate.values())
+            .sort((a, b) => b.month.localeCompare(a.month)).slice(0, 3);
+    }
+
+    function readMonthGroup(group) {
+        return Object.entries(group || {})
             .filter(([year, months]) => /^\d{4}$/.test(year) && months && typeof months === 'object')
             .flatMap(([year, months]) => Object.entries(months).flatMap(([month, row]) => {
                 if (!/^(0?[1-9]|1[0-2])$/.test(month)) return [];
@@ -40,7 +51,7 @@
                 if (kwh === null) return [];
                 const type = row.tipoLettura === 'Stimata' ? 'Stimata' : row.tipoLettura === 'Reale' ? 'Reale' : null;
                 return [{ month: year + '-' + month.padStart(2, '0'), kwh, type }];
-            })).sort((a, b) => b.month.localeCompare(a.month)).slice(0, 3);
+            }));
     }
 
     function normalizeDaily(payload) {

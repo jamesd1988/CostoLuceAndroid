@@ -12,12 +12,19 @@ assert.equal(responseKind('/v3/api/getConsumi', 'POST'), undefined);
 assert.equal(responseKind('/v3/api/contatori2g/consumi-extra', 'GET'), undefined);
 assert.equal(responseKind('/v3/api/login', 'GET'), undefined);
 
-const month = {data: {2026: {9: {F1: '10,5', F2: '', F3: '2', tipoLettura: 'Reale'},
-    10: {F1: '0', tipoLettura: 'Stimata'}, 11: {F1: ''}}}};
+const month = {status: {codice: '000'}, data: [
+    {2025: {12: {F1: '100', tipoLettura: 'Reale'}}},
+    {2026: {9: {F1: '10,5', F2: '', F3: '2', tipoLettura: 'Reale'},
+        10: {F1: '0', tipoLettura: 'Stimata'}, 11: {F1: ''}}}
+]};
 assert.deepEqual(normalizeMonthly(month), [
     {month: '2026-10', kwh: 0, type: 'Stimata'},
-    {month: '2026-09', kwh: 12.5, type: 'Reale'}
+    {month: '2026-09', kwh: 12.5, type: 'Reale'},
+    {month: '2025-12', kwh: 100, type: 'Reale'}
 ]);
+
+assert.deepEqual(normalizeMonthly({data: month.data[1]}), normalizeMonthly(month).slice(0, 2));
+assert.deepEqual(normalizeMonthly({data: []}), []);
 
 const days = {status: {codice: '000'}, consumi: [
     {data: '2026-10-25T00:00:00.000+00:00', f1: 0, f2: 2, f3: 1.5, f4: 0.25},
