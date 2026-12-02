@@ -44,9 +44,11 @@ final class EnelAccountDialog extends Dialog {
     EnelAccountDialog(Activity activity, EnelConnector.Credentials initial, boolean saved,
                       String restoreWarning, Connect connect, Runnable tools) {
         super(activity,android.R.style.Theme_Material_NoActionBar);
+        setOwnerActivity(activity);
         this.initial=initial;this.saved=saved;this.restoreWarning=restoreWarning;
         this.connect=connect;this.tools=tools;
     }
+    private Activity activity(){return getOwnerActivity();}
     private int dp(float value){return Math.round(value*getContext().getResources().getDisplayMetrics().density);}
     private GradientDrawable background(int color,int radius){
         GradientDrawable drawable=new GradientDrawable();drawable.setColor(color);drawable.setCornerRadius(dp(radius));
@@ -104,6 +106,12 @@ final class EnelAccountDialog extends Dialog {
         });
         provider.setPopupBackgroundDrawable(background(FIELD,12));choice.addView(provider,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(52)));
         ImageView arrow=new ImageView(getContext());arrow.setImageResource(R.drawable.account_chevron_down);arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);arrow.setOnClickListener(v->provider.performClick());FrameLayout.LayoutParams arrowParams=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.END|Gravity.CENTER_VERTICAL);arrowParams.rightMargin=dp(12);choice.addView(arrow,arrowParams);
+
+        Button iren=new Button(getContext());
+        iren.setAllCaps(false);
+        iren.setText("Diagnostica IREN · beta");
+        iren.setOnClickListener(v->activity().startActivity(new android.content.Intent(activity(),IrenDiagnosticActivity.class)));
+        add(providerCard,iren,8);
 
         LinearLayout account=card(content);account.setTag("account-card");TextView heading=text("Account Enel e dati della fornitura",15,TEXT);heading.setTypeface(null,Typeface.BOLD);add(account,heading,0);
         user=field(account,"Email account Enel","nome@esempio.it",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,"account-user");

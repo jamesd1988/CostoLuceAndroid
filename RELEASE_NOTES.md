@@ -1,3 +1,3 @@
-# Costo Luce 6.24.11
+# Costo Luce 6.24.12
 
-La proiezione del widget usa le letture Enel dello storico anche se il bimestre corrente non ha ancora un riepilogo di consumo. Rimane disponibile con sette giorni recenti completi e tariffe configurate.
+La diagnostica IREN in Impostazioni permette di confrontare con IrenYou i consumi mensili, le letture giornaliere e gli importi di una fattura emessa. La prova usa il portale ufficiale e mostra i dati in un riepilogo separato.
