@@ -99,16 +99,21 @@
             input.dispatchEvent(new Event('input', {bubbles:true}));
             input.dispatchEvent(new Event('change', {bubbles:true}));
         }
-        setTimeout(() => {
-            if (location.pathname === '/login' && form.submit.isConnected && !form.submit.disabled) form.submit.click();
-        }, 120);
+        if (location.pathname !== '/login' || !form.submit.isConnected || form.submit.disabled) return false;
+        form.submit.click();
         return true;
     };
 
     window.costoLuceIrenStep = stage => {
         const path = location.pathname.replace(/\/$/, '');
         const result = () => JSON.parse(window.costoLuceIrenSnapshot?.() || '{}');
-        if (path === '/login') return {state: loginForm() ? 'login' : 'waiting'};
+        if (path === '/login') {
+            const form = loginForm();
+            const text = normalize(document.querySelector('iren-login form, form')?.textContent);
+            if (/credenziali inserite non sono corrette/.test(text)) return {state:'invalid-login'};
+            if (/utenza è stata bloccata/.test(text)) return {state:'blocked-login'};
+            return {state: form ? 'login' : 'waiting'};
+        }
         if (stage === 'bills') {
             if (path !== bills) return {state:'waiting'};
             const data = result();

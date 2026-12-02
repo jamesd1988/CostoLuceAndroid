@@ -42,6 +42,9 @@ final class IrenSync {
     private JSONObject account;
     private String authProfile;
     private boolean submitted;
+    private boolean manualLogin;
+    private boolean portalAuthenticated;
+    private long verificationOpened;
     private boolean openingContracts;
     private boolean multipleSupplies;
     private boolean finished;
@@ -89,6 +92,22 @@ final class IrenSync {
             settings.setAllowContentAccess(false);
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             portal.setWebViewClient(new WebViewClient() {
+                @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                    if (request.isForMainFrame()) {
+                        timer.post(() -> {
+                            if (!finished) fail("IrenYou non è raggiungibile. Controlla la connessione e riprova.");
+                        });
+                    }
+                }
+
+                @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, android.webkit.WebResourceResponse response) {
+                    if (!request.isForMainFrame()) return;
+                    int status = response.getStatusCode();
+                    if (status == 429 || status >= 500) timer.post(() -> {
+                        if (!finished) fail("IrenYou è temporaneamente indisponibile. Riprova più tardi.");
+                    });
+                }
+
                 @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     return request.isForMainFrame() && !official(request.getUrl().toString());
                 }
@@ -121,6 +140,16 @@ final class IrenSync {
     private void tick() {
         if (finished || host.isFinishing() || portal == null) return;
         long now = SystemClock.elapsedRealtime();
+        if (!portalAuthenticated) {
+            long sinceVerification = verificationOpened == 0 ? 0 : now - verificationOpened;
+            if (now - started >= 75_000 && (verificationOpened == 0 || sinceVerification >= 90_000)) {
+                fail("IrenYou non ha completato l’accesso. Riprova e apri la verifica per vedere la richiesta del portale.");
+                return;
+            }
+            if (now - started >= 12_000) {
+                progress("In attesa dell’accesso a IrenYou.", true);
+            }
+        }
         if (now - started >= TIMEOUT) {
             complete("IrenYou non ha completato tutte le richieste.");
             return;
@@ -145,20 +174,24 @@ final class IrenSync {
     private void advance(JSONObject update) throws JSONException {
         switch (update.optString("state")) {
             case "login":
-                if (!submitted && account != null && "/login".equals(Uri.parse(portal.getUrl()).getPath())) {
+                if (!manualLogin && !submitted && account != null && "/login".equals(Uri.parse(portal.getUrl()).getPath())) {
                     submitted = true;
                     String email = JSONObject.quote(account.getString("email"));
                     String secret = JSONObject.quote(account.getString("password"));
                     portal.evaluateJavascript("window.costoLuceIrenLogin(" + email + "," + secret + ")", accepted -> {
-                        if ("false".equals(accepted)) submitted = false;
+                        if (!"true".equals(accepted)) submitted = false;
                         else account = null;
                     });
-                    progress("Accesso a IrenYou…", false);
-                } else if (SystemClock.elapsedRealtime() - started > 15_000) {
-                    progress("IrenYou è in attesa. Apri la verifica se il portale richiede un intervento.", true);
                 }
                 break;
+            case "invalid-login":
+                fail("IrenYou ha rifiutato l’accesso. Controlla email e password in Impostazioni.");
+                break;
+            case "blocked-login":
+                fail("IrenYou segnala il blocco temporaneo dell’account. Attendi prima di riprovare.");
+                break;
             case "signed-in":
+                portalAuthenticated = true;
                 if (!openingContracts) {
                     openingContracts = true;
                     progress("Ricerca della fornitura luce…", false);
@@ -273,6 +306,10 @@ final class IrenSync {
 
     void showPortal() {
         if (finished || portal == null || overlay != null) return;
+        if (!portalAuthenticated) {
+            manualLogin = true;
+            verificationOpened = SystemClock.elapsedRealtime();
+        }
         overlay = new LinearLayout(host);
         overlay.setOrientation(LinearLayout.VERTICAL);
         overlay.setBackgroundColor(0xff081d34);

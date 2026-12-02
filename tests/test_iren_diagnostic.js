@@ -139,7 +139,7 @@ const monthlyTab = new NodeFixture('Storico consumi');
 monthlyTab['aria-selected'] = 'true';
 const fakeDom = {
     addEventListener: (event, listener) => { clickListener = listener; },
-    querySelector: selector => selector === 'mat-datepicker-content mat-calendar' ? weekCalendar : selector === '#password' ? password : email,
+    querySelector: selector => selector === 'mat-datepicker-content mat-calendar' ? weekCalendar : selector === '#password' ? password : selector.startsWith('iren-login') ? form : email,
     querySelectorAll: selector => selector === '[role="tab"]' ? [otherTab, monthlyTab, dailyTab] : selector==='button' ? archiveControls : cards
 };
 let autoData = {monthly:[{month:'2026-10',kwh:123}]};
@@ -154,6 +154,14 @@ assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid', 'fixture-secr
 assert.equal(submitted, 1);
 assert.equal(email.current, 'test@example.invalid');
 assert.equal(password.current, 'fixture-secret');
+submit.disabled = true;
+assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid','fixture-secret'),false);
+assert.equal(submitted,1);
+form.textContent = 'Le credenziali inserite non sono corrette.';
+assert.equal(autoWindow.costoLuceIrenStep('consumption').state,'invalid-login');
+form.textContent = 'La tua utenza è stata bloccata.';
+assert.equal(autoWindow.costoLuceIrenStep('consumption').state,'blocked-login');
+form.textContent = '';
 autoLocation.pathname = '/area-riservata/servizi-prodotti';
 cards = [gas, light, light];
 assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'choose');
