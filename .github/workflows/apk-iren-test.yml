@@ -1,7 +1,7 @@
-name: APK Costo Luce 6.24.31
+name: APK Costo Luce 6.24.32
 on:
   push:
-    branches: [codex/apk-equivalenze-arera-6.24.31]
+    branches: [codex/apk-sezione-bolletta-6.24.32]
 permissions:
   contents: read
 jobs:
@@ -48,12 +48,12 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > apk-certificates.txt
           grep -Fxq 'Signer #1 certificate SHA-256 digest: d606a1e40470676df2f5ac6ccf8f7f151e43c672efb97cc090ff31018a0b7a94' apk-certificates.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > apk-badging.txt
-          grep -Fq "package: name='com.costoluce.cloud' versionCode='85' versionName='6.24.31'" apk-badging.txt
+          grep -Fq "package: name='com.costoluce.cloud' versionCode='86' versionName='6.24.32'" apk-badging.txt
           mkdir -p dist
-          cp "$apk" dist/CostoLuce_v6.24.31_Equivalenze_ARERA.apk
+          cp "$apk" dist/CostoLuce_v6.24.32_Sezione_Bolletta.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: CostoLuce-v6.24.31-equivalenze-arera
-          path: dist/CostoLuce_v6.24.31_Equivalenze_ARERA.apk
+          name: CostoLuce-v6.24.32-sezione-bolletta
+          path: dist/CostoLuce_v6.24.32_Sezione_Bolletta.apk
           if-no-files-found: error
           retention-days: 7

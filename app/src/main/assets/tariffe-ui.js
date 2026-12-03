@@ -10,13 +10,6 @@ function renderTariffSummaries(){
   period.textContent=label+' · '+names.join(' + ');
   const arera=byId('tariffAreraSummary');
   arera.textContent=areraImport?(areraImport.resident?'Residente':'Non residente')+' · '+decimal(areraImport.power,1)+' kW · '+areraMonthLabel(areraImport.period):'Profilo da verificare · Controlla i valori';
-  const offerButton=byId('offerComplete');
-  offerButton.disabled=true;
-  try{
-    const missing=missingOfferRows(billFixedRows);
-    offerButton.disabled=missing.length===0;
-    byId('tariffOfferSummary').textContent=missing.length?'Completa quote fisse · '+missing.length+' da verificare':'Quote fisse · tutte riconosciute';
-  }catch(conflict){byId('tariffOfferSummary').textContent='Quote fisse · controlla le tue voci';}
 }
 
 function renderBillingChoices(){
@@ -29,7 +22,7 @@ function renderBillingChoices(){
 }
 
 function openTariffPanel(kind){
-  if(!['billing','arera','arera-preview','offer','invoice-preview'].includes(kind))return;
+  if(!['billing','invoice-setup','arera','arera-preview','invoice-preview'].includes(kind))return;
   if(kind==='arera-preview'&&!areraDraft)kind='arera';
   if(!window.tariffActivePanel)tariffReturnFocus=document.activeElement;
   if(kind==='billing'&&window.tariffActivePanel!=='billing')renderBillingSetup();
@@ -53,6 +46,7 @@ function closeTariffPanel(){
 }
 
 function cancelAreraPreview(){areraDraft=null;byId('areraPreview').hidden=true;openTariffPanel('arera');}
+function cancelInvoicePreview(){window.discardInvoiceTariffPreview();openTariffPanel('invoice-setup');}
 
 function closeTopTariffDialog(){
   if(!byId('rateEditor').hidden){closeRateEditor();if(window.tariffActivePanel)document.body.style.overflow='hidden';return true;}
@@ -66,6 +60,13 @@ function closeTopTariffDialog(){
   const setup=document.createElement('div');setup.className='tariff-setup';
   setup.innerHTML='<button type="button" id="openBilling" aria-haspopup="dialog" onclick="openTariffPanel(\'billing\')"><span class="tariff-setup-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/></svg></span><span class="tariff-setup-copy"><strong>Periodo di fatturazione</strong><small id="tariffPeriodSummary"></small></span><span class="tariff-setup-arrow" aria-hidden="true">›</span></button><button type="button" id="openArera" aria-haspopup="dialog" onclick="openTariffPanel(\'arera\')"><span class="tariff-setup-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4-9-4Zm0 5 9 4 9-4M3 17l9 4 9-4"/></svg></span><span class="tariff-setup-copy"><strong>Rete e oneri ARERA</strong><small id="tariffAreraSummary"></small></span><span class="tariff-setup-arrow" aria-hidden="true">›</span></button>';
   page.insertBefore(setup,page.querySelector('.arera-card'));
+  const invoiceEntry=document.createElement('button');
+  invoiceEntry.type='button';
+  invoiceEntry.id='openInvoiceTariffs';
+  invoiceEntry.setAttribute('aria-haspopup','dialog');
+  invoiceEntry.innerHTML='<span class="tariff-setup-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></svg></span><span class="tariff-setup-copy"><strong>Tariffe dalla bolletta</strong><small>Leggi l’ultima bolletta o carica un PDF</small></span><span class="tariff-setup-arrow" aria-hidden="true">›</span>';
+  invoiceEntry.addEventListener('click',()=>openTariffPanel('invoice-setup'));
+  setup.insertBefore(invoiceEntry,byId('openArera'));
 
   const holder=document.createElement('div');holder.id='tariffSettings';holder.hidden=true;
   const backdrop=document.createElement('button');backdrop.className='tariff-panel-backdrop';backdrop.type='button';backdrop.setAttribute('aria-label','Chiudi impostazioni tariffa');backdrop.addEventListener('click',closeTariffPanel);holder.appendChild(backdrop);
@@ -78,7 +79,12 @@ function closeTopTariffDialog(){
   }
   const billing=panel(page.querySelector('[aria-labelledby="billingTitle"]'),'billing','Periodo di fatturazione');
   const arera=panel(page.querySelector('[aria-labelledby="areraTitle"]'),'arera','Rete e oneri ARERA');
-  const offer=panel(page.querySelector('[aria-labelledby="offerTitle"]'),'offer','Completa quote fisse');
+  page.querySelector('[aria-labelledby="offerTitle"]').remove();
+  const invoiceSetup=document.createElement('section');
+  invoiceSetup.innerHTML='<h3 id="invoiceSetupTitle">Tariffe dalla bolletta</h3>';
+  panel(invoiceSetup,'invoice-setup','Tariffe dalla bolletta');
+  invoiceSetup.appendChild(page.querySelector('a[href="costoluce://tariff-latest"]').parentElement);
+  for(const id of ['tariffPdfStatus','invoiceRateSource','restoreInvoiceRates','tariffIrenVerify'])invoiceSetup.appendChild(byId(id));
 
   const frequency=byId('billingFrequency');frequency.hidden=true;
   const choices=document.createElement('div');choices.className='billing-choices';choices.setAttribute('role','group');choices.setAttribute('aria-label','Periodicità della bolletta');
@@ -112,7 +118,7 @@ function closeTopTariffDialog(){
     </table>
     <p id="invoicePreviewNotice" role="status"></p>
     <div class="tariff-preview-actions invoice-preview-actions">
-      <button type="button" onclick="closeTariffPanel()">Indietro</button>
+      <button type="button" onclick="cancelInvoicePreview()">Indietro</button>
       <button type="button" id="applyInvoiceTariffs">Applica tariffe</button>
     </div>`;
   invoice.appendChild(invoiceContent);
@@ -122,14 +128,21 @@ function closeTopTariffDialog(){
   const form=document.createElement('div');const introduction=document.createElement('p');introduction.textContent='Verifica le quote di rete e gli oneri della tua fornitura.';form.appendChild(introduction);form.appendChild(profile);form.appendChild(monthLabel);form.appendChild(month);
   form.appendChild(verify);form.appendChild(message);
   const info=document.createElement('details');const infoTitle=document.createElement('summary');infoTitle.textContent='Aggiornamenti, fonte e voci importate';info.appendChild(infoTitle);originalInfo.forEach(el=>info.appendChild(el));form.appendChild(info);
-  const tax=document.createElement('button');tax.type='button';tax.className='tariff-check';tax.textContent='Imposte e agevolazioni accisa';tax.addEventListener('click',()=>{closeTariffPanel();byId('taxSettings').open=true;byId('taxSettings').scrollIntoView({block:'nearest'});});form.appendChild(tax);
   while(arera.firstChild)arera.removeChild(arera.firstChild);arera.appendChild(header);arera.appendChild(form);
 
   const ratesHeading=document.createElement('div');ratesHeading.className='tariff-rates-heading';const title=document.createElement('h3');title.textContent='Voci della bolletta';ratesHeading.appendChild(title);
   const filter=page.querySelector('.tariff-filter');page.insertBefore(ratesHeading,filter);byId('addRateButton').textContent='＋ Aggiungi';ratesHeading.appendChild(byId('addRateButton'));
-  const offerLink=document.createElement('button');offerLink.type='button';offerLink.className='tariff-offer-link';offerLink.innerHTML='<span id="tariffOfferSummary">Completa quote fisse</span><span aria-hidden="true">›</span>';offerLink.addEventListener('click',()=>openTariffPanel('offer'));page.insertBefore(offerLink,byId('taxSettings'));
-  const advanced=document.createElement('details');advanced.className='tariff-secondary';advanced.innerHTML='<summary>Informazioni e ripristino tariffe</summary>';
-  Array.from(page.children).filter(el=>el.id!=='invoiceRateSource'&&el.matches('.tariff-help,.reset-tariffs,#rateResetConfirm')).forEach(el=>advanced.appendChild(el));page.appendChild(advanced);page.appendChild(holder);
+  const settings=document.createElement('section');
+  settings.className='card settings-tariff-controls';
+  settings.innerHTML='<h3>Preferenze di calcolo</h3>';
+  settings.appendChild(byId('taxSettings').querySelector('.switchrow'));
+  settings.appendChild(page.querySelector('.reset-tariffs'));
+  settings.appendChild(byId('rateResetConfirm'));
+  byId('taxSettings').remove();
+  for(const note of page.querySelectorAll(':scope > .tariff-help'))note.remove();
+  byId('settingsMenu').appendChild(settings);
+  page.appendChild(byId('irenRateSetup'));
+  page.appendChild(holder);
 
   const previousDraft=billingDraftChanged;billingDraftChanged=function(reset=false){previousDraft(reset);renderBillingChoices();};
   const previousSave=saveBillingSetup;saveBillingSetup=function(){const saved=previousSave();if(saved){closeTariffPanel();byId('rateStatus').textContent='Periodo salvato e sincronizzato con il widget.';}return saved;};

@@ -32,7 +32,9 @@
 .rate-row-icon{width:18px;height:20px;flex-shrink:0;color:#92b7d8}
 .rate-row-icon svg{width:18px;height:20px}
 .rates-more{width:100%;min-height:45px;padding:11px 8px;margin-top:8px;border:1px solid #284a6a;border-radius:12px;color:#99cbff;background:#0d2948;font-size:12px}
-.tariff-offer-link{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;padding:13px 14px;margin:14px 0 0;min-height:49px;border:1px solid #284b68;border-radius:13px;background:#0c2642;color:#cde4f8;font-size:12px}
+.tariff-panel[data-tariff-panel="invoice-setup"] .buttonrow{margin-top:0}
+.tariff-panel[data-tariff-panel="invoice-setup"] #restoreInvoiceRates{margin-top:5px}
+.settings-tariff-controls .switchrow{margin:8px 0 12px}
 .tariff-secondary{margin:14px 0 0;border-top:1px solid #264761;color:#c2d6ea;font-size:12px;line-height:1.5}
 .tariff-secondary>summary{padding:15px 3px;min-height:46px}
 .tariff-secondary .switchrow{padding:8px 2px 14px;align-items:center}

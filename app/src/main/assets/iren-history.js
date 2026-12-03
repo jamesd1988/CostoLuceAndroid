@@ -106,6 +106,7 @@
         }
         byId('irenRateSetup').hidden = !active;
         byId('irenRateStatus').textContent = irenPriceReady ? 'Tariffe IREN confermate per le stime.' : '';
+        if (changed) fillRates();
         if (typeof scope.refreshInvoiceRateSource === 'function') scope.refreshInvoiceRateSource();
         document.querySelector('#openAccountSettings small').textContent = 'Gestore selezionato · ' + (active?'IREN':'Enel');
         if (typeof scope.setIrenSyncMode === 'function') scope.setIrenSyncMode(active, snapshot.updatedAt || 0);

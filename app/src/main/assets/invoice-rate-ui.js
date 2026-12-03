@@ -27,7 +27,7 @@
         rateUndo = null;
         saveRateUndo();
         invoiceRateMonth = rates._invoiceMonth || '';
-        if (invoiceRateMonth) showImportedRows();
+        if (invoiceRateMonth && rateFilter!=='summary') showImportedRows();
         byId('resident').checked = rates._resident;
         if (irenSelected) {
             irenPriceReady = rates._confirmed;
@@ -163,8 +163,10 @@
             persist(draft.proposed);
             activate(draft.proposed);
             closeTariffPanel();
-            byId('tariffPdfStatus').textContent = 'Tariffe aggiornate. ' + (customKeys.length + 3)
+            const status = 'Tariffe aggiornate. ' + (customKeys.length + 3)
                 + ' voci salvate in Tariffe e applicate alle stime.';
+            byId('tariffPdfStatus').textContent = status;
+            byId('rateStatus').textContent = status;
         } catch (_) {
             byId('invoicePreviewNotice').textContent = 'Impossibile salvare le tariffe della bolletta.';
         }
