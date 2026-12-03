@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
     private static final String PORTAL = "https://www.consumienergia.it/portaleConsumi/";
     private static final int PICK_CSV = 411;
     private static final int PICK_INVOICE = 412;
+    private static final int PICK_TARIFF_PDF = 413;
     private static final int MAX_FILE_BYTES = 1_500_000;
     private WebView web;
     private android.widget.FrameLayout calculatorContainer;
@@ -121,6 +122,16 @@ public final class MainActivity extends Activity {
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("application/pdf");
                 try{startActivityForResult(pick,PICK_INVOICE);}catch(ActivityNotFoundException missing){deliverInvoices("Selettore PDF non disponibile.");}
             }return true;
+        }
+        if ("tariff-pdf".equals(action)) {
+            if (isCalculatorPage()) {
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("application/pdf");
+                try { startActivityForResult(pick, PICK_TARIFF_PDF); }
+                catch (ActivityNotFoundException missing) { showTariffPdfResult("Selettore PDF non disponibile."); }
+            }
+            return true;
         }
         if ("arera-check".equals(action)) {
             if (isCalculatorPage()) checkArera(true);
@@ -282,18 +293,7 @@ public final class MainActivity extends Activity {
         deliverInvoices("Lettura del PDF Enel sul dispositivo…");
         background.execute(()->{
             try{
-                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-                try(InputStream input=getContentResolver().openInputStream(uri)){
-                    if(input==null)throw new IOException("Documento non leggibile.");byte[] buffer=new byte[8192];int read;
-                    while((read=input.read(buffer))!=-1){if(bytes.size()+read>6_000_000)throw new IOException("PDF troppo grande (massimo 6 MB).");bytes.write(buffer,0,read);}
-                }
-                com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
-                IssuedInvoice invoice;
-                try(com.tom_roush.pdfbox.pdmodel.PDDocument pdf=com.tom_roush.pdfbox.pdmodel.PDDocument.load(bytes.toByteArray())){
-                    if(pdf.getNumberOfPages()>30||pdf.isEncrypted())throw new IOException("PDF cifrato o troppo esteso: nessun dato importato.");
-                    com.tom_roush.pdfbox.text.PDFTextStripper stripper=new com.tom_roush.pdfbox.text.PDFTextStripper();stripper.setSortByPosition(false);
-                    invoice=IssuedInvoice.parse(stripper.getText(pdf));
-                }
+                IssuedInvoice invoice = InvoiceDocuments.read(this, readInvoicePdf(uri));
                 if(!isFinishing())runOnUiThread(()->{
                     if(web==null||!HOME.equals(web.getUrl()))return;
                     new AlertDialog.Builder(this).setTitle("Fattura Enel riconosciuta")
@@ -306,6 +306,40 @@ public final class MainActivity extends Activity {
                 });
             }catch(Exception failure){if(!isFinishing())runOnUiThread(()->deliverInvoices(failure instanceof IllegalArgumentException?failure.getMessage():"PDF non importato: formato non supportato o documento non leggibile. Nessun importo inventato."));}
         });
+    }
+
+    private byte[] readInvoicePdf(Uri uri) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new IOException("Documento non leggibile.");
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                if (bytes.size() + read > 6_000_000) throw new IOException("PDF troppo grande.");
+                bytes.write(buffer, 0, read);
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    private void previewTariffPdf(Uri uri) {
+        background.execute(() -> {
+            String result;
+            try {
+                byte[] pdf = readInvoicePdf(uri);
+                result = PdfTariffPreview.parse(InvoiceDocuments.readText(this, pdf, true)).message();
+            } catch (Exception unreadable) {
+                result = "PDF non leggibile. Seleziona un documento non protetto, entro 6 MB e 30 pagine.";
+            }
+            final String message = result;
+            uiHandler.post(() -> showTariffPdfResult(message));
+        });
+    }
+
+    private void showTariffPdfResult(String message) {
+        if (isFinishing() || isDestroyed() || !isCalculatorPage()) return;
+        new AlertDialog.Builder(this).setTitle("Anteprima tariffe dal PDF")
+                .setMessage(message).setPositiveButton("Chiudi", null).show();
     }
 
     private boolean isCalculatorPage() {
@@ -567,6 +601,10 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if(requestCode==PICK_INVOICE){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)importInvoice(data.getData());return;}
+        if (requestCode == PICK_TARIFF_PDF) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) previewTariffPdf(data.getData());
+            return;
+        }
         if (requestCode != PICK_CSV || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         try (InputStream input = getContentResolver().openInputStream(data.getData())) {
             if (input == null) throw new IOException("Impossibile aprire il documento.");
