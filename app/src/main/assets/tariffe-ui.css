@@ -79,3 +79,11 @@
 .arera-comparison .arera-value-same{color:#75e6ab}
 .arera-comparison .arera-value-different{color:#ff9b9f}
 .arera-comparison td strong{color:inherit}
+
+.invoice-comparison td,.invoice-comparison th{overflow-wrap:anywhere}
+.invoice-comparison .invoice-value-same{color:#75e6ab}
+.invoice-comparison .invoice-value-changed{color:#ff9b9f}
+.invoice-comparison .invoice-value-added{color:#a7dbff}
+.invoice-comparison small{margin-top:3px}
+.invoice-preview-actions{position:sticky;bottom:0;background:#0c2848;padding:10px 0}
+#tariffPdfStatus:empty,#invoiceRateSource:empty,#invoicePreviewNotice:empty{display:none}

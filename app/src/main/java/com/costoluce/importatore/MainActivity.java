@@ -322,16 +322,28 @@ public final class MainActivity extends Activity {
     }
 
     private void previewTariffPdf(Uri uri) {
+        if (tariffFetchBusy) {
+            tariffStatus("Una lettura della bolletta è già in corso.");
+            return;
+        }
+        tariffFetchBusy = true;
+        tariffStatus("Lettura del PDF…");
         boolean iren = IrenStore.isSelected(this);
         background.execute(() -> {
             try {
                 PdfTariffPreview preview = readPdfTariffs(readInvoicePdf(uri));
-                uiHandler.post(() -> applyTariffPdf("PDF caricato", preview, iren));
+                uiHandler.post(() -> finishManualTariffPreview("PDF caricato", preview, iren));
             } catch (Exception unreadable) {
-                uiHandler.post(() -> showTariffPdfResult(
-                        "PDF non leggibile. Seleziona un documento non protetto, entro 6 MB e 30 pagine."));
+                uiHandler.post(() -> finishManualTariffPreview(
+                        "PDF non leggibile. Seleziona un documento non protetto, entro 6 MB e 30 pagine.", null, iren));
             }
         });
+    }
+
+    private void finishManualTariffPreview(String message, PdfTariffPreview preview, boolean iren) {
+        tariffFetchBusy = false;
+        tariffStatus("");
+        showTariffPdfComparison(message, preview, iren);
     }
 
     private PdfTariffPreview readPdfTariffs(byte[] pdf) throws Exception {
@@ -339,6 +351,10 @@ public final class MainActivity extends Activity {
     }
 
     private void openTariffPdf() {
+        if (tariffFetchBusy) {
+            tariffStatus("Una lettura della bolletta è già in corso.");
+            return;
+        }
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("application/pdf");
@@ -391,7 +407,7 @@ public final class MainActivity extends Activity {
             uiHandler.post(() -> {
                 tariffFetchBusy = false;
                 tariffStatus("");
-                applyTariffPdf(latest.message, latest.preview, false);
+                showTariffPdfComparison(latest.message, latest.preview, false);
             });
         });
     }
@@ -420,33 +436,32 @@ public final class MainActivity extends Activity {
         tariffStatus("");
         showTariffVerification(false);
         onIrenSyncStatus("", false, false, false);
-        applyTariffPdf(message, preview, true);
+        showTariffPdfComparison(message, preview, true);
     }
 
-    private void applyTariffPdf(String title, PdfTariffPreview preview, boolean iren) {
+    private void showTariffPdfComparison(String title, PdfTariffPreview preview, boolean iren) {
         if (!isCalculatorPage() || isFinishing() || IrenStore.isSelected(this) != iren) return;
         if (preview == null || preview.rows.isEmpty()) {
-            showTariffPdfResult(preview == null ? title : title + "\n\n" + preview.message());
+            showTariffPdfResult(preview == null ? title
+                    : "Mancano i prezzi unitari. Carica il PDF degli Elementi di dettaglio della bolletta luce.");
             return;
         }
-        String details = title + "\n\n" + preview.message();
         try {
             JSONObject plan = InvoiceTariffPlan.from(preview, iren ? "iren" : "enel");
-            web.evaluateJavascript("window.applyInvoiceTariffs&&window.applyInvoiceTariffs(" + plan + ")", response -> {
+            web.evaluateJavascript("window.previewInvoiceTariffs&&window.previewInvoiceTariffs(" + plan + ")", response -> {
                 if (IrenStore.isSelected(this) != iren) return;
-                String status;
+                String status = "Impossibile mostrare il confronto delle tariffe.";
                 try {
                     Object decoded = new org.json.JSONTokener(response == null ? "null" : response).nextValue();
-                    status = decoded instanceof String ? (String) decoded : "Impossibile salvare le tariffe della bolletta.";
-                } catch (org.json.JSONException invalid) { status = "Impossibile salvare le tariffe della bolletta."; }
-                tariffStatus(status);
-                showTariffPdfResult(status + "\n\n" + details);
+                    if (decoded instanceof String) status = (String) decoded;
+                } catch (org.json.JSONException invalid) { /* Use the default comparison error. */ }
+                if (!status.isEmpty()) showTariffPdfResult(status);
             });
         } catch (Exception invalid) {
             String status = "Tariffe ancora da aggiornare. " + (invalid instanceof IllegalArgumentException
                     ? invalid.getMessage() : "Profilo della bolletta non utilizzabile.");
             tariffStatus(status);
-            showTariffPdfResult(status + "\n\n" + details);
+            showTariffPdfResult(status);
         }
     }
 

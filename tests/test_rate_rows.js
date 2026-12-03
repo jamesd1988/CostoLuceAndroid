@@ -9,6 +9,8 @@ assert.doesNotMatch(html,/id="widgetSave"/,
 function make(tag='div'){
   const x={tag,children:[],style:{},className:'',checked:false,value:'',textContent:'',href:'',_inner:'',handlers:{}};
   x.appendChild=c=>x.children.push(c);
+  x.replaceChildren=(...children)=>{x.children=children};
+  Object.defineProperty(x,'lastChild',{get(){return x.children.at(-1)}});
   x.addEventListener=(event,callback)=>x.handlers[event]=callback;
   x.setAttribute=()=>{};
   x.classList={toggle:()=>true};
@@ -53,6 +55,10 @@ const before=vm.runInContext('JSON.stringify(serializedRates())',ctx2);ctx2.requ
 ctx2.resetRates();assert.strictEqual(vm.runInContext('customKeys.length',ctx2),0);assert.strictEqual(byId('rateFields').children.length,10);assert(Math.abs(ctx2.recalc()-baseline)<1e-8);
 ctx2.loadCustomRates([{id:'custom_ok',name:'<b>Testo</b>',type:'fixed',value:4},{id:'custom_ok',name:'Duplicato',type:'variable',value:9},{id:'custom_bad',name:'Negativo',type:'fixed',value:-1}]);assert.strictEqual(vm.runInContext('customKeys.length',ctx2),1);assert.strictEqual(vm.runInContext('rateMeta.custom_ok.name',ctx2),'<b>Testo</b>');
 const invoiceCode=fs.readFileSync(__dirname+'/../app/src/main/assets/invoice-rate-ui.js','utf8');
+vm.runInContext(fs.readFileSync(__dirname+'/../app/src/main/assets/offer.js','utf8'),ctx2);
+let openedPanel='';
+ctx2.openTariffPanel=kind=>{openedPanel=kind};
+ctx2.closeTariffPanel=()=>{openedPanel='';ctx2.window.discardInvoiceTariffPreview()};
 vm.runInContext(invoiceCode,ctx2);
 const plan={provider:'enel',month:'2026-02',energy:.12,excise:.02,vat:10,resident:false,rows:[
   {name:'Commercializzazione',type:'fixed',value:4},
@@ -60,19 +66,44 @@ const plan={provider:'enel',month:'2026-02',energy:.12,excise:.02,vat:10,residen
   {name:'Rete',type:'fixed',value:3}
 ]};
 ctx2.setRateFilter('fixed');
-assert.match(ctx2.window.applyInvoiceTariffs(plan),/6 voci salvate/);
+const ratesBeforePreview=saved.get('costoluce_rates_v1');
+const costBeforePreview=ctx2.recalc();
+assert.strictEqual(ctx2.window.previewInvoiceTariffs(plan),'');
+assert.strictEqual(openedPanel,'invoice-preview');
+assert.strictEqual(saved.get('costoluce_rates_v1'),ratesBeforePreview);
+assert.strictEqual(ctx2.recalc(),costBeforePreview);
+const comparison=byId('invoicePreviewRows').children;
+const status=row=>row.lastChild.lastChild.textContent;
+assert(comparison.some(row=>status(row)==='Nuova'));
+assert(comparison.some(row=>status(row)==='Rimossa'));
+assert(comparison.some(row=>status(row)==='Invariata'));
+assert(comparison.some(row=>status(row)==='Aggiornata'));
+ctx2.closeTariffPanel();
+byId('applyInvoiceTariffs').handlers.click();
+assert.strictEqual(saved.get('costoluce_rates_v1'),ratesBeforePreview);
+ctx2.window.previewInvoiceTariffs(plan);
+vm.runInContext('tariffs.energy=.13',ctx2);
+byId('applyInvoiceTariffs').handlers.click();
+assert.match(byId('invoicePreviewNotice').textContent,/Ricontrolla/);
+assert.strictEqual(saved.get('costoluce_rates_v1'),ratesBeforePreview);
+byId('applyInvoiceTariffs').handlers.click();
+assert.match(byId('tariffPdfStatus').textContent,/6 voci salvate/);
 assert.strictEqual(saved.get('costoluce_rate_filter_v2'),'all');
 assert.strictEqual(JSON.parse(saved.get('costoluce_rates_v1'))._custom.length,3);
 assert.strictEqual(byId('rateFields').children.filter(row=>!row.hidden).length,6);
 assert.match(byId('invoiceRateSource').textContent,/febbraio 2026/i);
 const invoiceTotal=ctx2.recalc();
 assert(Math.abs(invoiceTotal-(479*(.12+.02+.04)+2*(4+3))*1.1)<1e-8);
-const reopened={...ctx,window:{location:{href:''}}};
-vm.createContext(reopened);vm.runInContext(code,reopened);vm.runInContext(invoiceCode,reopened);
-assert.strictEqual(reopened.recalc(),invoiceTotal,'Imported rates are used after relaunch');
 vm.runInContext('irenSelected=true; invoiceRateMonth=""',ctx2);
-assert.match(ctx2.window.applyInvoiceTariffs({...plan,provider:'iren',energy:.14}),/6 voci salvate/);
+assert.match(ctx2.window.previewInvoiceTariffs(plan),/fornitura attiva/);
+assert.strictEqual(ctx2.window.previewInvoiceTariffs({...plan,provider:'iren',energy:.14}),'');
+byId('applyInvoiceTariffs').handlers.click();
+assert.match(byId('tariffPdfStatus').textContent,/6 voci salvate/);
 assert.strictEqual(JSON.parse(saved.get('costoluce_rates_iren_v1')).energy,.14);
 assert.strictEqual(JSON.parse(saved.get('costoluce_rates_v1')).energy,.12);
 assert.strictEqual(saved.get('costoluce_iren_prices_confirmed'),'1');
+const reopened={...ctx,window:{location:{href:''}}};
+vm.createContext(reopened);vm.runInContext(code,reopened);vm.runInContext(invoiceCode,reopened);
+byId('kwh').value='479';
+assert.strictEqual(reopened.recalc(),invoiceTotal,'Imported rates are used after relaunch');
 console.log('PASS: tariff editing, invoice import, row visibility, recalculation, persistence and provider separation');

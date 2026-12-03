@@ -9,6 +9,8 @@ assert.doesNotMatch(html,/id="widgetSave"/,
 function make(tag='div'){
   const x={tag,children:[],style:{},className:'',checked:false,value:'',textContent:'',href:'',_inner:'',handlers:{}};
   x.appendChild=c=>x.children.push(c);
+  x.replaceChildren=(...children)=>{x.children=children};
+  Object.defineProperty(x,'lastChild',{get(){return x.children.at(-1)}});
   x.addEventListener=(event,callback)=>x.handlers[event]=callback;
   x.setAttribute=()=>{};
   x.classList={toggle:()=>true};
@@ -135,14 +137,19 @@ assert.match(mockWindow.location.href,/^costoluce:\/\/widget-iren\?data=/);
 console.log('PASS: widget IREN publishes its own kWh, forecasts and paid amounts, independently of Enel');
 
 vm.runInContext(fs.readFileSync(__dirname+'/../app/src/main/assets/invoice-rate-ui.js','utf8'),ctx);
+ctx.openTariffPanel=()=>{};
+ctx.closeTariffPanel=()=>mockWindow.discardInvoiceTariffPreview();
 const pdfPlan={provider:'iren',month:'2026-12',resident:false,energy:.12,excise:.02,vat:10,
   rows:[{name:'Commercializzazione',type:'fixed',value:4}]};
-assert.match(mockWindow.applyInvoiceTariffs(pdfPlan),/Tariffe aggiornate/);
+assert.equal(mockWindow.previewInvoiceTariffs(pdfPlan),'');
+byId('applyInvoiceTariffs').handlers.click();
+assert.match(byId('tariffPdfStatus').textContent,/Tariffe aggiornate/);
 assert.ok(Math.abs(ctx.calculateCosts(200,2,200,2).total-39.6)<.00001);
 assert.equal(JSON.parse(saved.get('costoluce_rates_iren_v1'))._custom.length,1);
-mockWindow.applyInvoiceTariffs(pdfPlan);
+mockWindow.previewInvoiceTariffs(pdfPlan);
+byId('applyInvoiceTariffs').handlers.click();
 assert.equal(JSON.parse(saved.get('costoluce_rates_iren_v1'))._custom.length,1);
-assert.match(mockWindow.applyInvoiceTariffs({...pdfPlan,month:'2026-11'}),/più recente/);
+assert.match(mockWindow.previewInvoiceTariffs({...pdfPlan,month:'2026-11'}),/più recente/);
 byId('restoreInvoiceRates').handlers.click();
 assert.equal(JSON.parse(saved.get('costoluce_rates_iren_v1'))._invoiceMonth,'');
 console.log('PASS: invoice rates reach the calculator, repeated imports are idempotent and prior rates can be restored');
