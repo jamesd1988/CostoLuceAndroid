@@ -85,6 +85,10 @@
 .arera-comparison small{display:block;font-size:10px}
 .arera-comparison .arera-value-same{color:#75e6ab}
 .arera-comparison .arera-value-different{color:#ff9b9f}
+.arera-comparison .arera-value-new{color:#a7dbff}
+.arera-comparison .arera-value-conflict{color:#ffcf94}
+.arera-comparison tbody th small{margin-top:4px;color:#a7dbff;font-weight:400}
+#areraPreviewNotice:empty{display:none}
 .arera-comparison td strong{color:inherit}
 
 .invoice-comparison td,.invoice-comparison th{overflow-wrap:anywhere}

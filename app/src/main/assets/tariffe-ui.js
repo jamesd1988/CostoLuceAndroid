@@ -95,6 +95,9 @@ function closeTopTariffDialog(){
   const preview=document.createElement('section');preview.innerHTML='<h3 id="tariffAreraPreviewTitle">Confronto valori ARERA</h3>';panel(preview,'arera-preview','Confronto valori ARERA');preview.appendChild(byId('areraPreview'));
   const previewActions=document.createElement('div');previewActions.className='tariff-preview-actions';
   const actions=Array.from(byId('areraPreview').querySelectorAll(':scope > button'));
+  actions[1].id='areraApplyButton';
+  const areraNotice=document.createElement('p');areraNotice.id='areraPreviewNotice';areraNotice.setAttribute('role','status');
+  byId('areraPreview').appendChild(areraNotice);
   actions[0].removeAttribute('onclick');actions[0].addEventListener('click',cancelAreraPreview);actions[0].textContent='Indietro';actions.forEach(button=>previewActions.appendChild(button));byId('areraPreview').appendChild(previewActions);
 
   const invoice=document.createElement('section');

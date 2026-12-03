@@ -14,7 +14,7 @@ function missingOfferRows(reference=offerFixedRows){
   const keys=[...Object.keys(initial),...customKeys].filter(k=>rateEnabled(k));
   const missing=[];
   for(const row of reference){
-    const matches=keys.filter(k=>k===row.id||row.aliases.includes(normalizedOfferName(rateMeta[k].name)));
+    const matches=keys.filter(k=>k===row.id||rateMeta[k].areraCode===row.id||row.aliases.includes(normalizedOfferName(rateMeta[k].name)));
     if(matches.length>1)throw Error('Sono già presenti più voci per “'+row.name+'”. Controllale con la matita per evitare doppioni.');
     if(matches.length===1){
       if(rateMeta[matches[0]].type!=='fixed')throw Error('La voce “'+rateMeta[matches[0]].name+'” esiste come variabile. Verifica il tipo con la matita prima di completare le quote fisse.');

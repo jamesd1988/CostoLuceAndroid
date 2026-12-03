@@ -39,7 +39,7 @@ vm.createContext(ctx);vm.runInContext(code,ctx);
 
 
 
-vm.runInContext(fs.readFileSync(__dirname+'/../app/src/main/assets/arera.js','utf8'),ctx);
+for(const name of ['arera','offer'])vm.runInContext(fs.readFileSync(__dirname+'/../app/src/main/assets/'+name+'.js','utf8'),ctx);
 const sample={transport:.0119,equalization:.00283,asos:.031515,arim:.001638,networkAnnual:23.04,powerAnnual:23.52,qualityPowerAnnual:.1988,oneriAnnual:0};
 const before=vm.runInContext('JSON.stringify(serializedRates())',ctx),oldDispatch=vm.runInContext('tariffs.dispatch',ctx);
 const data={months:{'2026-08':{resident:sample,nonresident:{...sample,oneriAnnual:95.0916}}},checkedAt:1794528000000,error:''};
@@ -93,4 +93,43 @@ ctx.window.onAreraCatalog({...catalogue,error:'Offline'},true);
 assert.equal(byId('areraPreview').hidden,true);
 assert.equal(byId('areraPreviewButton').disabled,false);
 assert.equal(byId('areraMessage').textContent,'Offline');
-console.log('PASS: ARERA preview/import, power, profiles, immutable checks, manual edits, duplicate prevention, unavailable periods and stale-preview protection');
+ctx.resetRates();ctx.window.onAreraCatalog(data);
+byId('areraMonth').value='2026-08';byId('areraResident').value='resident';byId('areraPower').value='3';
+vm.runInContext(`
+  for(const key of ['transport','equalization','asos','arim'])rateMeta[key].enabled=false;
+  loadCustomRates([
+    {id:'custom_pdf_1',name:'Rete · Quota consumi',type:'variable',value:.0119},
+    {id:'custom_pdf_2',name:'Perequazione · Quota consumi',type:'variable',value:.00283},
+    {id:'custom_pdf_3',name:'ASOS · Quota consumi',type:'variable',value:.031515},
+    {id:'custom_pdf_4',name:'ARIM · Quota consumi',type:'variable',value:.001638},
+    {id:'custom_pdf_5',name:'Rete · Quota fissa',type:'fixed',value:1.92},
+    {id:'custom_pdf_6',name:'Rete · Quota potenza',type:'fixed',value:5.88},
+    {id:'custom_pdf_7',name:'Perequazione · Quota potenza',type:'fixed',value:.049701}
+  ]);
+  save();
+`,ctx);
+ctx.previewArera();
+const quality=byId('areraPreviewRows').children.find(row=>row.children[0].textContent==='Perequazione · Quota potenza');
+assert.match(quality.children[0].children[0].textContent,/Equivalente ARERA: Rete · qualità quota potenza/);
+assert.equal(quality.children[2].children[0].textContent,'0,049701');
+assert.equal(quality.children[1].className,'arera-value-different');
+assert.equal(ctx.applyArera(),true);
+const imported=JSON.parse(saved.get('costoluce_rates_v1'));
+assert.equal(imported._custom.length,7);
+assert.equal(imported._meta.transport.enabled,false);
+assert.equal(imported._custom[6].name,'Perequazione · Quota potenza');
+assert.equal(imported._custom[6].areraCode,'custom_arera_qualita_potenza');
+assert.equal(imported._custom[6].value,.0497);
+ctx.openRateEditor('custom_pdf_7');byId('rateName').value='Quota personale';assert(ctx.saveRateEditor());
+vm.runInContext('loadCustomRates(JSON.parse(localStorage.getItem("costoluce_rates_v1"))._custom)',ctx);
+ctx.previewArera();assert.equal(ctx.applyArera(),true);
+assert.equal(vm.runInContext('customKeys.length',ctx),7,'Renamed equivalents keep their identity after reload');
+ctx.openNewRate();byId('rateName').value='Perequazione · Quota potenza';ctx.setDraftType('fixed');
+byId('rateAmount').value='0.0497';assert(ctx.saveRateEditor());
+const ambiguous=vm.runInContext('JSON.stringify(serializedRates())',ctx);
+ctx.previewArera();
+assert.equal(byId('areraApplyButton').disabled,true);
+assert(byId('areraPreviewRows').children.some(row=>row.children[1].className==='arera-value-conflict'));
+assert.equal(ctx.applyArera(),false);
+assert.equal(vm.runInContext('JSON.stringify(serializedRates())',ctx),ambiguous);
+console.log('PASS: ARERA comparison, equivalent PDF rows, persistence across renames and ambiguous matches');
