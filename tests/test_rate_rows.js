@@ -101,12 +101,14 @@ ctx2.loadCustomRates([
 ]);
 ctx2.setRateFilter('summary');
 assert.strictEqual(byId('rateSummary').hidden,false);
+assert.strictEqual(byId('ratesMore').hidden,false);
+assert.strictEqual(byId('ratesMore').textContent,'Vedi tutte le 8 voci');
 assert.strictEqual(byId('rateFields').hidden,true);
 assert.strictEqual(byId('rateSummaryVariable').textContent,'0,18');
 assert.strictEqual(byId('rateSummaryFixed').textContent,'7,00');
 assert.strictEqual(byId('rateSummaryPower').textContent,'5,9297');
 assert.strictEqual(saved.get('costoluce_rate_filter_v2'),'summary');
-ctx2.setRateFilter('all');
+ctx2.toggleRateRows();
 assert.strictEqual(byId('rateSummary').hidden,true);
 assert.strictEqual(byId('rateFields').hidden,false);
 vm.runInContext('irenSelected=true; invoiceRateMonth=""',ctx2);
@@ -121,4 +123,6 @@ const reopened={...ctx,window:{location:{href:''}}};
 vm.createContext(reopened);vm.runInContext(code,reopened);vm.runInContext(invoiceCode,reopened);
 byId('kwh').value='479';
 assert.strictEqual(reopened.recalc(),invoiceTotal,'Imported rates are used after relaunch');
+assert.strictEqual(byId('rateFields').children.filter(row=>!row.hidden).length,6,
+  'All invoice rows remain visible after reopening');
 console.log('PASS: tariff editing, invoice import, row visibility, recalculation, persistence and provider separation');

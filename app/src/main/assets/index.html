@@ -476,7 +476,7 @@
   let widgetPeriod='';
   let tariffs={...initial};
   try {const saved=JSON.parse(localStorage.getItem('costoluce_rates_v1')||'null');if(saved && typeof saved==='object'){for(const key of Object.keys(initial)){if(typeof saved[key]==='number' && isFinite(saved[key]) && saved[key]>=0) tariffs[key]=saved[key]}}}catch(e){}
-  try{const old=JSON.parse(localStorage.getItem('costoluce_rates_v1')||'null');loadRateMeta(old&&old._meta);loadCustomRates(old&&old._custom);invoiceRateMonth=old?._invoiceMonth||'';rateUndo=JSON.parse(localStorage.getItem('costoluce_rate_undo_v3')||'null');const filter=localStorage.getItem('costoluce_rate_filter_v2');if(rateFilters.includes(filter))rateFilter=filter}catch(e){}
+  try{const old=JSON.parse(localStorage.getItem('costoluce_rates_v1')||'null');loadRateMeta(old&&old._meta);loadCustomRates(old&&old._custom);invoiceRateMonth=old?._invoiceMonth||'';rateRowsExpanded=Boolean(invoiceRateMonth);rateUndo=JSON.parse(localStorage.getItem('costoluce_rate_undo_v3')||'null');const filter=localStorage.getItem('costoluce_rate_filter_v2');if(rateFilters.includes(filter))rateFilter=filter}catch(e){}
   const euro=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(n);
   const decimal=(n,d=2)=>new Intl.NumberFormat('it-IT',{maximumFractionDigits:d,minimumFractionDigits:d}).format(n);
   const byId=id=>document.getElementById(id);
@@ -578,8 +578,12 @@
   function resetRates(){invoiceRateMonth='';if(typeof window.refreshInvoiceRateSource==='function')window.refreshInvoiceRateSource();if(irenSelected){irenPriceReady=false;try{localStorage.removeItem('costoluce_iren_prices_confirmed')}catch(e){}byId('irenRateStatus').textContent='';}tariffs={...initial};rateMeta=defaultRateMeta();customKeys=[];rateUndo=null;rateFilter='all';try{localStorage.setItem('costoluce_rate_filter_v2','all')}catch(e){}saveRateUndo();cancelResetRates();save();fillRates();recalc();byId('rateStatus').textContent='Voci e prezzi predefiniti ripristinati.'}
   function rateUnit(key,type=rateMeta[key].type){return percentageKeys.includes(key)?'%':type==='fixed'?'€/mese':'€/kWh'}
   function validRate(text,key){const raw=String(text).trim();if(!/^\d+(?:[.,]\d+)?$/.test(raw))return null;const value=Number(raw.replace(',','.'));return Number.isFinite(value)&&value>=0&&value<=(percentageKeys.includes(key)?100:1000)?value:null}
-  function setRateFilter(filter){if(!rateFilters.includes(filter))return;rateFilter=filter;rateRowsExpanded=false;try{localStorage.setItem('costoluce_rate_filter_v2',filter)}catch(e){}fillRates()}
-  function toggleRateRows(){rateRowsExpanded=!rateRowsExpanded;fillRates();}
+  function setRateFilter(filter){if(!rateFilters.includes(filter))return;rateFilter=filter;rateRowsExpanded=Boolean(invoiceRateMonth);try{localStorage.setItem('costoluce_rate_filter_v2',filter)}catch(e){}fillRates()}
+  function toggleRateRows(){
+    if(rateFilter==='summary'){setRateFilter('all');return}
+    rateRowsExpanded=!rateRowsExpanded;
+    fillRates();
+  }
   function fillRates(){
     const dest=byId('rateFields');dest.innerHTML='';let shown=0;
     byId('addRateButton').disabled=customKeys.length>=MAX_CUSTOM_RATES;byId('undoRateButton').hidden=!rateUndo;
@@ -588,7 +592,9 @@
     byId('rateSummary').hidden=!showSummary;
     dest.hidden=showSummary;
     if(showSummary){
-      byId('ratesMore').hidden=true;
+      const count=[...monetaryKeys,...customKeys,...percentageKeys].filter(rateEnabled).length;
+      byId('ratesMore').hidden=!invoiceRateMonth;
+      byId('ratesMore').textContent='Vedi tutte le '+count+' voci';
       renderRateSummary();
       if(typeof renderTariffSummaries==='function')renderTariffSummaries();
       return;
