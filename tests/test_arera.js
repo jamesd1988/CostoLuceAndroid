@@ -132,4 +132,45 @@ assert.equal(byId('areraApplyButton').disabled,true);
 assert(byId('areraPreviewRows').children.some(row=>row.children[1].className==='arera-value-conflict'));
 assert.equal(ctx.applyArera(),false);
 assert.equal(vm.runInContext('JSON.stringify(serializedRates())',ctx),ambiguous);
-console.log('PASS: ARERA comparison, equivalent PDF rows, persistence across renames and ambiguous matches');
+ctx.resetRates();ctx.window.onAreraCatalog(data);
+byId('areraMonth').value='2026-08';byId('areraResident').value='resident';byId('areraPower').value='3';
+vm.runInContext(`
+  irenSelected=true;
+  for(const key of ['dispatch','losses','balancing'])rateMeta[key].enabled=false;
+  tariffs.energy=.115192;
+  loadCustomRates([
+    {id:'custom_pdf_1',name:'Componente COM.E',type:'fixed',value:12.25},
+    {id:'custom_pdf_2',name:'Corrispettivo CDISPD (dispacciamento)',type:'variable',value:.0146421},
+    {id:'custom_pdf_3',name:'Componente sigma1',type:'fixed',value:1.92},
+    {id:'custom_pdf_4',name:'Componente UC6',type:'fixed',value:.04970001,power:true},
+    {id:'custom_pdf_5',name:'Componente sigma2',type:'fixed',value:5.88,power:true},
+    {id:'custom_pdf_6',name:'Componente UC3',type:'variable',value:.00276},
+    {id:'custom_pdf_7',name:'Componente UC6',type:'variable',value:.00007},
+    {id:'custom_pdf_8',name:'Componente sigma3',type:'variable',value:.0119},
+    {id:'custom_pdf_9',name:'Componente ASOS *',type:'fixed',value:7.9243},
+    {id:'custom_pdf_10',name:'Componente ASOS *',type:'variable',value:.031515},
+    {id:'custom_pdf_11',name:'Componente ARIM **',type:'variable',value:.001638},
+    {id:'custom_arera_rete_fissa',name:'Rete · quota fissa',type:'fixed',value:1.92},
+    {id:'custom_arera_rete_potenza',name:'Rete · quota potenza',type:'fixed',value:5.88},
+    {id:'custom_arera_qualita_potenza',name:'Rete · qualità quota potenza',type:'fixed',value:.0497}
+  ]);
+  tariffs.asos=.031515;
+`,ctx);
+ctx.setRateFilter('summary');
+assert.equal(byId('rateSummaryVariable').textContent,'0,2483');
+assert.equal(byId('rateSummaryFixed').textContent,'24,0143');
+assert.equal(byId('rateSummaryPower').textContent,'11,8594');
+ctx.previewArera();
+assert.match(byId('areraPreviewNotice').textContent,/profilo Residente azzera gli oneri fissi/);
+byId('areraResident').value='nonresident';
+ctx.previewArera();
+assert.equal(byId('areraApplyButton').disabled,false);
+assert(byId('areraPreviewRows').children.some(row=>row.children[0].textContent==='Componente UC3 + Componente UC6'));
+assert.equal(ctx.applyArera(),true);
+assert.equal(byId('rateSummaryVariable').textContent,'0,200417');
+assert.equal(byId('rateSummaryFixed').textContent,'22,0943');
+assert.equal(byId('rateSummaryPower').textContent,'5,9297');
+assert.equal(JSON.parse(saved.get('costoluce_rates_iren_v1'))._custom.length,11);
+ctx.previewArera();assert.equal(ctx.applyArera(),true);
+assert.equal(JSON.parse(saved.get('costoluce_rates_iren_v1'))._custom.length,11);
+console.log('PASS: ARERA matching and recovery of duplicate IREN charges');

@@ -61,12 +61,46 @@ const areraAliases={
   arim:['arim quota consumi','rimanenti oneri generali arim quota consumi'],
   custom_arera_oneri_fissi:['oneri generali quota fissa','oneri di sistema quota fissa']
 };
+// IREN itemizes the components that the ARERA catalogue can publish as a sum.
+const irenAreraComponents={
+  transport:['sigma3'], equalization:['uc3','uc6'], asos:['asos'], arim:['arim'],
+  custom_arera_rete_fissa:['sigma1'], custom_arera_rete_potenza:['sigma2'],
+  custom_arera_qualita_potenza:['uc6'], custom_arera_oneri_fissi:['asos','arim']
+};
+function irenAreraMatch(code,name,type,value,candidates){
+  const componentNames=irenAreraComponents[code];
+  if(!irenSelected||!componentNames)return null;
+  const componentName=key=>normalizedOfferName(rateMeta[key].name).replace(/^componente /,'');
+  const isPower=code==='custom_arera_rete_potenza'||code==='custom_arera_qualita_potenza';
+  const components=customKeys.filter(key=>key!==code&&rateEnabled(key)&&rateMeta[key].type===type&&
+    (componentNames.includes(componentName(key))||rateMeta[key].areraCode===code)&&
+    (type!=='fixed'||Boolean(rateMeta[key].power)===isPower));
+  if(!components.length)return null;
+  const others=candidates.filter(key=>!components.includes(key));
+  const keys=[...components,...others];
+  const conflict=new Set(components.map(componentName)).size!==components.length||
+    others.some(key=>rateMeta[key].type!==type||(key!==code&&rateMeta[key].areraCode!==code));
+  const componentTotal=components.reduce((sum,key)=>sum+tariffs[key],0);
+  const keepComponents=components.length>1&&areraNumber.format(componentTotal)===areraNumber.format(value);
+  const key=components.length===1?components[0]:code;
+  const remove=keepComponents?others:keys.filter(item=>item!==key);
+  return {
+    code,key,name,type,value,conflict,keepComponents,components,remove,
+    current:conflict?null:{
+      name:components.map(item=>rateMeta[item].name).join(' + '),
+      value:keys.reduce((sum,item)=>sum+tariffs[item],0)
+    },
+    conflicts:conflict?keys.map(item=>rateMeta[item].name+' ('+rateUnit(item)+')'):[]
+  };
+}
 function areraRateMatch(code,name,type,value){
   const normalize=normalizedOfferName;
   const shared=billFixedRows.find(row=>row.id===code);
   const aliases=new Set([normalize(name),...(shared?.aliases||[]),...(areraAliases[code]||[])]);
   const candidates=[...Object.keys(initial),...customKeys].filter(key=>
     rateEnabled(key)&&(key===code||rateMeta[key].areraCode===code||aliases.has(normalize(rateMeta[key].name))));
+  const irenMatch=irenAreraMatch(code,name,type,value,candidates);
+  if(irenMatch)return irenMatch;
   const compatible=candidates.filter(key=>rateMeta[key].type===type);
   // An exact name with an unexpected unit may be a miscoded tariff. Ask for review
   // when there is no compatible row, without merging differently billed rates.
@@ -95,8 +129,9 @@ function areraPlan(){
     ['custom_arera_qualita_potenza','Rete · qualità quota potenza','fixed',profile.qualityPowerAnnual*power/12],
     ['custom_arera_oneri_fissi','Oneri · quota fissa','fixed',profile.oneriAnnual/12]
   ].map(row=>areraRateMatch(...row)).filter(row=>row.value>0||row.current||row.conflict);
-  const missing=rows.filter(row=>!row.conflict&&row.key.startsWith('custom_')&&!customKeys.includes(row.key));
-  if(customKeys.length+missing.length>MAX_CUSTOM_RATES)throw Error('Spazio insufficiente: elimina alcune voci personalizzate prima di importare.');
+  const missing=rows.filter(row=>!row.conflict&&!row.keepComponents&&row.key.startsWith('custom_')&&!customKeys.includes(row.key));
+  const removed=new Set(rows.filter(row=>!row.conflict).flatMap(row=>(row.remove||[]).filter(key=>customKeys.includes(key))));
+  if(customKeys.length+missing.length-removed.size>MAX_CUSTOM_RATES)throw Error('Spazio insufficiente: elimina alcune voci personalizzate prima di importare.');
   return {period,resident,power,provider:irenSelected?'iren':'enel',rows};
 }
 const areraNumber=new Intl.NumberFormat('it-IT',{maximumFractionDigits:9});
@@ -126,7 +161,7 @@ function previewArera(){
     areraDraft=areraPlan();
     const dest=byId('areraPreviewRows');
     dest.innerHTML='';
-    for(const {name,type,value,current,conflict,conflicts} of areraDraft.rows){
+    for(const {name,type,value,current,conflict,conflicts,remove} of areraDraft.rows){
       const matches=current&&areraNumber.format(current.value)===areraNumber.format(value);
       const row=document.createElement('tr');
       const title=document.createElement('th');
@@ -140,6 +175,11 @@ function previewArera(){
       row.appendChild(title);
       row.appendChild(areraComparisonCell(value,type,conflict?'conflict':matches?'same':current?'different':'new'));
       const saved=areraComparisonCell(current?.value,type);
+      if(!conflict&&remove?.length){
+        const label=document.createElement('small');
+        label.textContent='Da sostituire: '+remove.map(key=>rateMeta[key].name).join(' · ');
+        saved.appendChild(label);
+      }
       if(conflict){
         const label=document.createElement('small');
         label.textContent=conflicts.join(' · ');
@@ -151,7 +191,10 @@ function previewArera(){
     byId('areraPreviewTitle').textContent='Valori di '+areraMonthLabel(areraDraft.period)+' · '+decimal(areraDraft.power,1)+' kW';
     const hasConflicts=areraDraft.rows.some(row=>row.conflict);
     byId('areraApplyButton').disabled=hasConflicts;
-    byId('areraPreviewNotice').textContent=hasConflicts?'Verifica le voci indicate prima di applicare i valori.':'';
+    const fixedCharges=areraDraft.rows.find(row=>row.code==='custom_arera_oneri_fissi');
+    const reviewResidence=irenSelected&&areraDraft.resident&&fixedCharges?.current?.value>0&&fixedCharges.value===0;
+    byId('areraPreviewNotice').textContent=hasConflicts?'Verifica le voci indicate prima di applicare i valori.':
+      reviewResidence?'Il profilo Residente azzera gli oneri fissi presenti in bolletta. Verifica la tipologia di cliente riportata nel PDF.':'';
     byId('areraPreview').hidden=false;
   }catch(e){
     areraDraft=null;
@@ -165,7 +208,21 @@ function applyArera(){
   let plan;try{plan=areraPlan();if(JSON.stringify(plan)!==JSON.stringify(areraDraft)){previewArera();byId('areraPreviewNotice').textContent='Il confronto è cambiato. Controlla i valori prima di applicarli.';return false}}catch(e){byId('areraPreviewNotice').textContent=e.message;return false}
   if(plan.rows.some(row=>row.conflict))return false;
   const values={};
-  for(const {code,key,name,type,value} of plan.rows){
+  for(const {code,key,name,type,value,keepComponents,components,remove} of plan.rows){
+    for(const oldKey of remove||[]){
+      if(customKeys.includes(oldKey)){
+        customKeys=customKeys.filter(item=>item!==oldKey);
+        delete rateMeta[oldKey];
+        delete tariffs[oldKey];
+      }else rateMeta[oldKey].enabled=false;
+    }
+    if(keepComponents){
+      for(const component of components){
+        rateMeta[component].areraCode=code;
+        values[component]={value:tariffs[component],type};
+      }
+      continue;
+    }
     if(key.startsWith('custom_')&&!customKeys.includes(key))customKeys.push(key);
     const meta=rateMeta[key];
     tariffs[key]=value;
