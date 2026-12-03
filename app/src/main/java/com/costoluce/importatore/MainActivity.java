@@ -28,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 /** UI locale e WebView separata per la consultazione SPID/CIE sperimentale. */
 public final class MainActivity extends Activity {
     private static final String HOME = "file:///android_asset/index.html";
+    static final String REFRESH_IREN_WIDGET = "com.costoluce.cloud.action.REFRESH_IREN_WIDGET";
     private static final String PORTAL = "https://www.consumienergia.it/portaleConsumi/";
     private static final int PICK_CSV = 411;
     private static final int PICK_INVOICE = 412;
@@ -110,6 +111,10 @@ public final class MainActivity extends Activity {
             }
             return true;
         }
+        if ("widget-iren".equals(action)) {
+            if (isCalculatorPage()) IrenStore.saveWidget(this, uri.getQueryParameter("data"));
+            return true;
+        }
         if("enel-invoice-profile".equals(action)){if(web!=null&&HOME.equals(web.getUrl()))showInvoiceProfile();return true;}
         if ("invoice-import".equals(action)) {
             if(web!=null&&HOME.equals(web.getUrl())){
@@ -132,7 +137,7 @@ public final class MainActivity extends Activity {
         if ("widget-config".equals(action)) {
             // Configuration is allowed before any consumption exists. Only the
             // bundled local calculator may send tariffs to the widget.
-            if (web == null || web.getUrl() == null || !web.getUrl().startsWith(HOME))
+            if (!isCalculatorPage() || IrenStore.isSelected(this))
                 return true;
             boolean success = false;
             try {
@@ -158,7 +163,7 @@ public final class MainActivity extends Activity {
         if ("widget-save".equals(action)) {
             // Only the locally packaged calculator may send the summary.
             // Never accept data from the embedded external ARERA portal.
-            if (web == null || web.getUrl() == null || !web.getUrl().startsWith(HOME))
+            if (!isCalculatorPage() || IrenStore.isSelected(this))
                 return true;
             boolean success = false;
             try {
@@ -253,6 +258,10 @@ public final class MainActivity extends Activity {
                 + (config == null ? "null" : config.toString()) + ","
                 + (snapshot == null ? "null" : snapshot.toString()) + ");", null);
         if (enelBusy) enelStatus("Sincronizzazione Enel in corso…", false);
+        if (pendingIrenWidgetRefresh) {
+            pendingIrenWidgetRefresh = false;
+            if (IrenStore.isSelected(this)) startIrenSync();
+        }
     }
 
     private void showInvoiceProfile(){
@@ -320,14 +329,27 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (web != null && web.getProgress() == 100) restoreWidgetSnapshot();
+        refreshIrenFromWidget(getIntent());
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        refreshIrenFromWidget(intent);
         if (intent != null && "com.costoluce.cloud.action.OPEN_WIDGET".equals(intent.getAction())) {
             restoreWidgetSnapshot();
         }
     }
+
+    private void refreshIrenFromWidget(Intent intent) {
+        if (intent == null || !REFRESH_IREN_WIDGET.equals(intent.getAction())) return;
+        intent.setAction(null);
+        if (!IrenStore.isSelected(this)) return;
+        // The local calculator may still be loading on a cold launch.
+        pendingIrenWidgetRefresh = true;
+        if (web != null && web.getProgress() == 100) restoreWidgetSnapshot();
+    }
+
+    private boolean pendingIrenWidgetRefresh;
 
     private void startIrenSync() {
         if (irenSync != null || calculatorContainer == null) return;
@@ -340,6 +362,7 @@ public final class MainActivity extends Activity {
     }
 
     void onIrenSyncStatus(String message, boolean running, boolean verification, boolean error) {
+        CostoLuceWidgetProvider.refreshIrenStatus(this, running);
         if (isCalculatorPage()) web.evaluateJavascript("window.onIrenSyncStatus&&window.onIrenSyncStatus("
                 + JSONObject.quote(message)+","+running+","+verification+","+error+");",null);
     }
@@ -586,7 +609,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if(android.os.Build.VERSION.SDK_INT>=33&&backCallback!=null){getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);backCallback=null;}
 
-        if(irenSync!=null){irenSync.dispose();irenSync=null;}
+        if(irenSync!=null){irenSync.dispose();irenSync=null;CostoLuceWidgetProvider.refreshIrenStatus(this,false);}
         if(accountDialog!=null)accountDialog.dismiss();
         background.shutdownNow();
         if (web != null) { web.destroy(); web = null; }

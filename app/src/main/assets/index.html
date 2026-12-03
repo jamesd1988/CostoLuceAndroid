@@ -957,7 +957,6 @@
       '&'+common;
   }
   function scheduleWidgetSync(){
-    if(irenSelected)return;
     // A native URL navigation during parsing can cancel remaining scripts on older WebViews.
     if(document.readyState==='loading'&&typeof document.addEventListener==='function'){document.addEventListener('DOMContentLoaded',scheduleWidgetSync,{once:true});return;}
     if(typeof setTimeout!=='function')return;
@@ -965,8 +964,9 @@
     // Debounce edits to avoid sending intermediate prices or partial kWh.
     widgetSyncTimer=setTimeout(()=>{
       widgetSyncTimer=null;
-      if(irenSelected)return;
-      const url=buildWidgetSyncUrl();
+      const url=irenSelected
+        ? 'costoluce://widget-iren?data='+encodeURIComponent(JSON.stringify(window.buildIrenWidgetState()))
+        : buildWidgetSyncUrl();
       if(!url || url===lastWidgetSyncUrl)return;
       lastWidgetSyncUrl=url;
       window.location.href=url; // intercepted by PortalRouter; never opens a site

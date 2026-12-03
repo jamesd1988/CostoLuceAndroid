@@ -41,12 +41,39 @@
     if (typeof module === 'object' && module.exports) module.exports = {adapt};
     if (typeof document === 'undefined') return;
 
+    let updatedAt = 0;
+    scope.buildIrenWidgetState = (today = new Date()) => {
+        const period = selectedPeriod(months, today);
+        const first = period[0], last = period[period.length - 1];
+        const dateKey = ({year, month}) => year + '-' + String(month).padStart(2, '0');
+        const usage = calculateCurrentBillProjection(today, true);
+        const forecast = calculateCurrentBillProjection(today);
+        const chart = (rows, key) => rows.slice(-4).map(row => ({
+            year: row.year, month: row.month, endYear: row.endYear, label: row.label,
+            available: row.available && Number.isFinite(row[key]), irenValue: row[key],
+            partial: Boolean(row.partial), status: row.status === 'issued-date' ? 'issued' : row.status
+        }));
+        return {
+            updatedAt, first: dateKey(first), last: dateKey(last),
+            period: period.map(row => italianMonth(row.year, row.month)).join(' + '),
+            kwh: byId('kwh').value === '' ? null : Number(byId('kwh').value),
+            cost: irenPriceReady && byId('kwh').value !== '' ? lastCalculatedCost : null,
+            projectedKwh: usage.available ? usage.kwh : null,
+            projectedCost: forecast.available ? forecast.value : null,
+            forecastNote: usage.available ? 'Proiezione basata su sette giorni pubblicati da IrenYou.' : usage.reason,
+            kwhRows: chart(monthlyHistory(today), 'kwh'),
+            eurRows: chart(monthlyEuroHistory(today), 'value'),
+            billRows: chart(irenArchive.concat(billingHistory(today).slice(-1)), 'value')
+        };
+    };
+
     scope.onIrenNative = (active,snapshot) => {
         const changed = irenSelected !== active;
         if (changed) {
             historyRows = []; issuedInvoices = [];
             byId('kwh').value = ''; lastEnelImport = false; lastEnelMonthly = [];
             hasWidgetInput = false; widgetSource = 'manuale'; widgetPeriod = '';
+            lastWidgetSyncUrl = '';
         }
         if (changed && active) {
             enelRatesState = {rates:serializedRates(), months, billingAnchor};
@@ -60,6 +87,7 @@
             loadRateMeta(saved?._meta); loadCustomRates(saved?._custom);
         }
         irenSelected = active;
+        updatedAt = active ? (snapshot.updatedAt || 0) : 0;
         if (changed && active) {
             const count = Number(localStorage.getItem('costoluce_months_iren_v1'));
             const anchor = Number(localStorage.getItem('costoluce_anchor_iren_v1'));

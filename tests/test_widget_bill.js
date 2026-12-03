@@ -101,3 +101,35 @@ assert.equal(irenMonths().find(row=>row.month===10&&row.year===2026).available,f
 vm.runInContext('irenPriceReady=true',ctx);
 assert.equal(irenMonths().find(row=>row.month===9&&row.year===2026).status,'issued');
 console.log('PASS: IREN historical cost estimates, confirmed tariffs and invoice precedence');
+
+for (const name of ['projection.js','projection-ui.js','iren-history.js']) {
+  vm.runInContext(fs.readFileSync(__dirname+'/../app/src/main/assets/'+name,'utf8'),ctx);
+}
+ctx.document.querySelector=()=>make();
+vm.runInContext(`
+  historyRows=[
+    {year:2026,month:12,kwh:0,available:true,partial:true,source:'iren',dailyOnly:true,
+      daily:[{day:2,kwh:0,source:'iren',published:true,complete:false}]},
+    {year:2026,month:11,kwh:63,available:true,partial:true,source:'iren',
+      daily:Array.from({length:7},(_,i)=>({day:23+i,kwh:9,source:'iren',published:true,complete:false}))}
+  ];
+  irenArchive=[{year:2026,month:11,label:'5 nov',value:131.13,available:true,status:'issued-date'}];
+  issuedInvoices=[];
+  byId('kwh').value='0';
+  lastCalculatedCost=10;
+  irenPriceReady=false;
+`,ctx);
+const widgetIren=()=>mockWindow.buildIrenWidgetState(irenToday);
+assert.equal(widgetIren().kwh,0,'A real zero stays visible even when the tariffs are unconfirmed');
+assert.equal(widgetIren().cost,null);
+assert.equal(widgetIren().projectedKwh,279);
+assert.equal(widgetIren().projectedCost,null);
+assert.equal(widgetIren().billRows[0].irenValue,131.13);
+assert.equal(widgetIren().billRows[0].status,'issued');
+assert.equal(widgetIren().kwhRows.find(row=>row.month===11).irenValue,63);
+vm.runInContext('irenPriceReady=true;scheduleWidgetSync()',ctx);
+assert.equal(widgetIren().cost,10);
+assert.ok(Number.isFinite(widgetIren().projectedCost));
+flush();
+assert.match(mockWindow.location.href,/^costoluce:\/\/widget-iren\?data=/);
+console.log('PASS: widget IREN publishes its own kWh, forecasts and paid amounts, independently of Enel');

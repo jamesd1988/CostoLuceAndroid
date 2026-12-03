@@ -36,6 +36,14 @@ final class WidgetSummaryViews {
         final String forecastNote;
 
         Values(Context context) {
+            if (IrenStore.isSelected(context)) {
+                org.json.JSONObject state = IrenStore.widget(context);
+                amounts = new String[4];
+                String[] keys = {"kwh", "cost", "projectedKwh", "projectedCost"};
+                for (int i = 0; i < keys.length; i++) amounts[i] = CostoLuceWidgetProvider.irenAmount(state, keys[i]);
+                forecastNote = state.optString("forecastNote");
+                return;
+            }
             NumberFormat usage=NumberFormat.getNumberInstance(Locale.ITALY);
             usage.setMaximumFractionDigits(1);
             NumberFormat money=NumberFormat.getCurrencyInstance(Locale.ITALY);

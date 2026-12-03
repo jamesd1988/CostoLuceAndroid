@@ -14,6 +14,7 @@ public final class WidgetUpdateJobService extends JobService {
     private final AtomicBoolean stopped = new AtomicBoolean(false);
 
     @Override public boolean onStartJob(JobParameters params) {
+        if (IrenStore.isSelected(this)) return false;
         stopped.set(false);
         worker = new Thread(() -> {
             try {

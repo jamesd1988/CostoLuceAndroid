@@ -19,6 +19,38 @@ final class IrenStore {
 
     static void select(Context context, boolean selected) {
         prefs(context).edit().putBoolean("selected", selected).apply();
+        CostoLuceWidgetProvider.refresh(context);
+    }
+
+    static JSONObject widget(Context context) {
+        try {
+            return new JSONObject(prefs(context).getString("widget", "{}"));
+        } catch (JSONException invalid) {
+            return new JSONObject();
+        }
+    }
+
+    static void saveWidget(Context context, String input) {
+        if (!isSelected(context) || input == null || input.length() > 12_000) return;
+        try {
+            JSONObject state = new JSONObject(input);
+            if (state.optLong("updatedAt", -1) != read(context).optLong("updatedAt", 0)) return;
+            java.time.YearMonth.parse(state.getString("first"));
+            java.time.YearMonth.parse(state.getString("last"));
+            for (String key : new String[]{"kwhRows", "eurRows", "billRows"}) {
+                if (state.getJSONArray(key).length() > 4) return;
+            }
+            prefs(context).edit().putString("widget", state.toString()).apply();
+            CostoLuceWidgetProvider.refresh(context);
+        } catch (JSONException | java.time.DateTimeException invalid) {
+            // A malformed summary cannot replace the previous widget data.
+        }
+    }
+
+    static boolean currentWidgetPeriod(JSONObject state) {
+        String current = java.time.YearMonth.now(java.time.ZoneId.of("Europe/Rome")).toString();
+        return current.compareTo(state.optString("first", "9999-12")) >= 0
+                && current.compareTo(state.optString("last", "0000-01")) <= 0;
     }
 
     static JSONObject read(Context context) {
@@ -80,14 +112,19 @@ final class IrenStore {
         String profile = sameCredentials ? previous.getString("profile") : "iren-" + java.util.UUID.randomUUID();
         store.saveJson(new JSONObject().put("email", email).put("password", password).put("profile", profile));
         if (!sameCredentials) deleteProfile(previous);
-        if (!sameAccount) prefs(context).edit().remove("snapshot").apply();
+        if (!sameAccount) clearSnapshots(context);
     }
 
     static void removeAccount(Context context) {
         EnelCredentialStore store = credentials(context);
         try { deleteProfile(store.readJson()); } catch (Exception unavailable) { /* Clear encrypted settings below. */ }
         store.clear();
-        prefs(context).edit().remove("snapshot").apply();
+        clearSnapshots(context);
+    }
+
+    private static void clearSnapshots(Context context) {
+        prefs(context).edit().remove("snapshot").remove("widget").apply();
+        CostoLuceWidgetProvider.refresh(context);
     }
 
     private static void deleteProfile(JSONObject account) {

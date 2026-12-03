@@ -129,6 +129,7 @@ let cards = [gas, light];
 let dailyClicks = 0;
 let nextPageClicks = 0;
 let archiveControls = [];
+let loginControls = [];
 let weekCalendar = null;
 const dailyTab = new NodeFixture('Dettaglio consumi');
 dailyTab.click = () => dailyClicks++;
@@ -140,7 +141,9 @@ monthlyTab['aria-selected'] = 'true';
 const fakeDom = {
     addEventListener: (event, listener) => { clickListener = listener; },
     querySelector: selector => selector === 'mat-datepicker-content mat-calendar' ? weekCalendar : selector === '#password' ? password : selector.startsWith('iren-login') ? form : email,
-    querySelectorAll: selector => selector === '[role="tab"]' ? [otherTab, monthlyTab, dailyTab] : selector==='button' ? archiveControls : cards
+    querySelectorAll: selector => selector === '[role="tab"]' ? [otherTab, monthlyTab, dailyTab]
+        : selector === 'button' ? archiveControls
+        : selector.startsWith('button,') ? loginControls : cards
 };
 let autoData = {monthly:[{month:'2026-10',kwh:123}]};
 const autoWindow = {costoLuceIrenSnapshot: () => JSON.stringify(autoData)};
@@ -154,6 +157,26 @@ assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid', 'fixture-secr
 assert.equal(submitted, 1);
 assert.equal(email.current, 'test@example.invalid');
 assert.equal(password.current, 'fixture-secret');
+const declineCookies = new NodeFixture('Rifiuta');
+const declineApp = new NodeFixture('Non adesso');
+const acceptCookies = new NodeFixture('Accetta');
+const downloadApp = new NodeFixture("Scarica l'app");
+let cookieDismissals = 0;
+let appDismissals = 0;
+declineCookies.click = () => cookieDismissals++;
+declineApp.click = () => appDismissals++;
+acceptCookies.click = downloadApp.click = () => assert.fail('Unexpected login prompt action');
+fakeDom.body = {textContent:'Usa il pulsante “Rifiuta” o chiudi questa informativa. Iren è ancora meglio nella sua app!'};
+loginControls = [acceptCookies, declineCookies, downloadApp, declineApp];
+assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'waiting');
+assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'waiting');
+assert.equal(cookieDismissals, 1);
+assert.equal(appDismissals, 0);
+fakeDom.body.textContent = 'Iren è ancora meglio nella sua app!';
+assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'waiting');
+assert.equal(appDismissals, 1);
+fakeDom.body.textContent = 'Accedi';
+assert.equal(autoWindow.costoLuceIrenStep('consumption').state, 'login');
 submit.disabled = true;
 assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid','fixture-secret'),false);
 assert.equal(submitted,1);

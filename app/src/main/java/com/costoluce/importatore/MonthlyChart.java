@@ -13,6 +13,7 @@ final class MonthlyChart {
     private static boolean kwh(Context c){return "kwh".equals(CostoLuceWidgetProvider.chartMode(c));}
     private static String years(JSONObject r,boolean compact){int first=r.optInt("year"),last=r.optInt("endYear",first);return compact?(first==last?String.format(Locale.ROOT,"%02d",first%100):String.format(Locale.ROOT,"%02d/%02d",first%100,last%100)):(first==last?Integer.toString(first):first+"–"+last);}
     static double value(Context context, JSONObject r) {
+        if(IrenStore.isSelected(context))return r.optDouble("irenValue",Double.NaN);
         if(bills(context)||"issued".equals(r.optString("status"))||"allocated".equals(r.optString("status")))return r.optDouble("billEuro",Double.NaN);
         if("missing".equals(r.optString("status")))return Double.NaN;
         double kwh=r.optDouble("kwh",0);
@@ -23,8 +24,9 @@ final class MonthlyChart {
         } catch(Exception e) { return Double.NaN; }
     }
     static String description(Context c, JSONArray rows) {
-        StringBuilder b=new StringBuilder(bills(c)?"Bollette elettricità fatturate e stima corrente. Costi fissi, variabili e imposte configurate solo per la stima; canone TV separato. ":"Storico mensile Enel. ");
-        if(bills(c)&&!CostoLuceWidgetProvider.offerCostsRecognized(c))b.append("Quote fisse di vendita non riconosciute: verifica le Tariffe nell'app. ");
+        boolean iren=IrenStore.isSelected(c);
+        StringBuilder b=new StringBuilder(iren?(bills(c)?"Bollette IREN emesse e stima corrente. ":"Storico mensile IREN. "):bills(c)?"Bollette elettricità fatturate e stima corrente. Costi fissi, variabili e imposte configurate solo per la stima; canone TV separato. ":"Storico mensile Enel. ");
+        if(!iren&&bills(c)&&!CostoLuceWidgetProvider.offerCostsRecognized(c))b.append("Quote fisse di vendita non riconosciute: verifica le Tariffe nell'app. ");
         for(int i=0;i<rows.length();i++) {
             JSONObject r=rows.optJSONObject(i);if(r==null)continue;
             b.append(label(r)).append(' ').append(years(r,false)).append(": ");

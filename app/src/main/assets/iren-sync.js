@@ -21,6 +21,7 @@
     let nextRequestedAfter = 0;
     let requestedWeek = '';
     let calendarOperationAt = 0;
+    const dismissedLoginPrompts = new WeakSet();
     const monthNames = new Map();
     for (const language of ['it','en']) {
         for (const format of ['long','short']) {
@@ -80,6 +81,26 @@
         return false;
     }
 
+    function dismissLoginPrompt() {
+        const pageText = normalize(document.body?.textContent);
+        const choices = [
+            {message: 'usa il pulsante “rifiuta”', label: 'rifiuta'},
+            {message: 'iren è ancora meglio nella sua app', label: 'non adesso'}
+        ];
+        for (const {message, label} of choices) {
+            if (!pageText.includes(message)) continue;
+            const control = Array.from(document.querySelectorAll('button, [role="button"], a, span')).find(node =>
+                visible(node) && !node.disabled && normalize(node.textContent) === label);
+            if (!control) continue;
+            if (!dismissedLoginPrompts.has(control)) {
+                dismissedLoginPrompts.add(control);
+                control.click();
+            }
+            return true;
+        }
+        return false;
+    }
+
     function loginForm() {
         const email = document.querySelector('#email-o-username');
         const password = document.querySelector('#password');
@@ -108,6 +129,7 @@
         const path = location.pathname.replace(/\/$/, '');
         const result = () => JSON.parse(window.costoLuceIrenSnapshot?.() || '{}');
         if (path === '/login') {
+            if (dismissLoginPrompt()) return {state:'waiting'};
             const form = loginForm();
             const text = normalize(document.querySelector('iren-login form, form')?.textContent);
             if (/credenziali inserite non sono corrette/.test(text)) return {state:'invalid-login'};

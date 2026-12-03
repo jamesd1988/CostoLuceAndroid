@@ -45,6 +45,7 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
     private static final String KEY_BUSY = "refresh_busy";
     private static final String KEY_LAST_REQUEST = "last_request_at";
     private static final Locale IT = Locale.ITALY;
+    private static boolean irenRefreshing;
 
     static final class WidgetConfiguration {
         final String ratesJson;
@@ -152,6 +153,10 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         try{WidgetConfiguration c=readConfiguration(context);return c!=null&&BillHistory.offerCostsRecognized(c.ratesJson);}catch(Exception invalid){return false;}
     }
     static org.json.JSONArray chartRows(Context context){
+        if (IrenStore.isSelected(context)) {
+            org.json.JSONArray rows = IrenStore.widget(context).optJSONArray(chartMode(context) + "Rows");
+            return rows == null ? new org.json.JSONArray() : rows;
+        }
         if("kwh".equals(chartMode(context)))return history(context);
         if("eur".equals(chartMode(context))){try{WidgetConfiguration c=readConfiguration(context);return BillHistory.monthlyRows(history(context),java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Rome")),c==null?2:c.months,c==null?10:c.anchor,InvoiceStore.read(context),archive(context));}catch(Exception invalid){return new org.json.JSONArray();}}
         WidgetConfiguration c=readConfiguration(context);WidgetPricing pricing=null;
@@ -396,6 +401,33 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         for (int id : ids) render(context, manager, id);
     }
 
+    static void refreshIrenStatus(Context context, boolean busy) {
+        if (irenRefreshing == busy) return;
+        irenRefreshing = busy;
+        if (IrenStore.isSelected(context)) refresh(context);
+    }
+
+    private static PendingIntent widgetRefresh(Context context, PendingIntent enelRefresh) {
+        if (!IrenStore.isSelected(context)) return enelRefresh;
+        Intent open = new Intent(context, MainActivity.class).setAction(MainActivity.REFRESH_IREN_WIDGET)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(context, 1022, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static String irenAmount(JSONObject state, String key) {
+        boolean energy = "kwh".equals(key) || "projectedKwh".equals(key);
+        double value = IrenStore.currentWidgetPeriod(state) ? state.optDouble(key, Double.NaN) : Double.NaN;
+        if (!Double.isFinite(value) || value < 0) return energy ? "— kWh" : "— €";
+        NumberFormat format = energy ? NumberFormat.getNumberInstance(IT) : NumberFormat.getCurrencyInstance(IT);
+        if (energy) format.setMaximumFractionDigits(1);
+        return format.format(value) + (energy ? " kWh" : "");
+    }
+
+    private static String irenPeriod(JSONObject state) {
+        return IrenStore.currentWidgetPeriod(state) ? state.optString("period") : "IREN · periodo corrente";
+    }
+
     @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, android.os.Bundle options) {
         manager.updateAppWidget(id,createViews(context,id,options==null?new android.os.Bundle():options));
     }
@@ -428,14 +460,14 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
             if(info!=null&&info.provider.equals(new ComponentName(context,CostoLuceWidgetProvider.class))){
                 String state=intent.getStringExtra("view");selectPocketView(context,id,state);
                 WidgetConfiguration c=readConfiguration(context);
-                if("bill".equals(state)&&c!=null&&annualHistoryDue(context,c.months,c.anchor)&&new EnelCredentialStore(context).hasSaved())requestDataRefresh(context);
+                if(!IrenStore.isSelected(context)&&"bill".equals(state)&&c!=null&&annualHistoryDue(context,c.months,c.anchor)&&new EnelCredentialStore(context).hasSaved())requestDataRefresh(context);
             }
             return;
         }
         if (intent != null && ACTION_UNIT.equals(intent.getAction())) {
             String mode=intent.getStringExtra("unit");saveChartMode(context,mode);
             WidgetConfiguration c=readConfiguration(context);
-            if("bill".equals(mode)&&c!=null&&annualHistoryDue(context,c.months,c.anchor)&&new EnelCredentialStore(context).hasSaved())requestDataRefresh(context);
+            if(!IrenStore.isSelected(context)&&"bill".equals(mode)&&c!=null&&annualHistoryDue(context,c.months,c.anchor)&&new EnelCredentialStore(context).hasSaved())requestDataRefresh(context);
             return;
         }
         if (intent != null && ACTION_REFRESH.equals(intent.getAction())) {
@@ -456,6 +488,7 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
     }
 
     static void requestDataRefresh(Context context) {
+        if (IrenStore.isSelected(context)) return;
         // Confirm every actual tap before checking any credentials or network state.
         String time = new SimpleDateFormat("HH:mm:ss", IT).format(new Date());
         SharedPreferences p = prefs(context);
@@ -557,8 +590,9 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         return Math.max(50_000,Math.min(1_000_000,metrics.widthPixels*metrics.heightPixels));
     }
     private static void applySize(Context context,RemoteViews views,WidgetLayoutSpec spec,boolean chart,long savedAt,int bitmapPixels){
-        SharedPreferences p=prefs(context);boolean busy=p.getBoolean(KEY_BUSY,false);
-        String status=p.getString(KEY_STATUS,"");
+        SharedPreferences p=prefs(context);boolean iren=IrenStore.isSelected(context);
+        boolean busy=iren?irenRefreshing:p.getBoolean(KEY_BUSY,false);
+        String status=iren?(busy?"Aggiornamento IREN in corso":""):p.getString(KEY_STATUS,"");
         // Routine invoice diagnostics remain in the app; only actionable feedback takes widget space.
         boolean showStatus=busy||(status!=null&&status.matches("(?is).*(errore|riprova|impossibile|non collegato|interrotto|rifiutato|credenziali|configura).*"));
         if(spec.shortWide())showStatus=false;
@@ -576,15 +610,19 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         views.setViewVisibility(R.id.widget_updated,spec.shortWide()?android.view.View.GONE:android.view.View.VISIBLE);
         if(spec.shortWide()){views.setViewPadding(R.id.widget_summary,0,0,0,0);views.setViewPadding(R.id.widget_metrics,0,Math.round(2*density),0,Math.round(2*density));}
         views.setViewVisibility(R.id.widget_status,showStatus?android.view.View.VISIBLE:android.view.View.GONE);
-        views.setContentDescription(R.id.widget_refresh,(busy?"Aggiornamento in corso":"Aggiorna Enel in background")+(status==null||status.isEmpty()?"":". "+status));
+        views.setContentDescription(R.id.widget_refresh,(busy?"Aggiornamento in corso":iren?"Apri Costo Luce e aggiorna IREN":"Aggiorna Enel in background")+(status==null||status.isEmpty()?"":". "+status));
         views.setTextViewTextSize(R.id.widget_brand,android.util.TypedValue.COMPLEX_UNIT_SP,spec.width<200?11:14);
         String date=savedAt>0?new SimpleDateFormat("dd/MM · HH:mm",IT).format(new Date(savedAt)):"In attesa di dati";
         views.setTextViewText(R.id.widget_updated,savedAt>0?"Agg. "+date:date);
         views.setTextViewText(R.id.widget_brand,"Costo Luce");
-        if("enel".equals(p.getString(KEY_SOURCE,"")))try{org.json.JSONArray rows=new org.json.JSONArray(p.getString(KEY_MONTHLY,"[]"));if(rows.length()>0)views.setTextViewText(R.id.widget_period,compactPeriod(rows));}catch(Exception ignored){}
+        if(!iren&&"enel".equals(p.getString(KEY_SOURCE,"")))try{org.json.JSONArray rows=new org.json.JSONArray(p.getString(KEY_MONTHLY,"[]"));if(rows.length()>0)views.setTextViewText(R.id.widget_period,compactPeriod(rows));}catch(Exception ignored){}
         boolean energyFirst="kwh".equals(p.getString("display_unit","eur"));
         String energy="— kWh",money="— €";
-        try{if(savedAt>0){NumberFormat usage=NumberFormat.getNumberInstance(IT);usage.setMaximumFractionDigits(1);double kwh=Double.parseDouble(p.getString(KEY_KWH,"")),eur=Double.parseDouble(p.getString(KEY_EUR,""));if(Double.isFinite(kwh)&&kwh>=0&&Double.isFinite(eur)&&eur>=0){energy=usage.format(kwh)+" kWh";money=NumberFormat.getCurrencyInstance(IT).format(eur);}}}catch(RuntimeException ignored){}
+        if (iren) {
+            JSONObject state = IrenStore.widget(context);
+            energy = irenAmount(state, "kwh");
+            money = irenAmount(state, "cost");
+        } else try{if(savedAt>0){NumberFormat usage=NumberFormat.getNumberInstance(IT);usage.setMaximumFractionDigits(1);double kwh=Double.parseDouble(p.getString(KEY_KWH,"")),eur=Double.parseDouble(p.getString(KEY_EUR,""));if(Double.isFinite(kwh)&&kwh>=0&&Double.isFinite(eur)&&eur>=0){energy=usage.format(kwh)+" kWh";money=NumberFormat.getCurrencyInstance(IT).format(eur);}}}catch(RuntimeException ignored){}
         String primary=energyFirst?energy:money,secondary=energyFirst?money:energy;
         views.setTextViewText(R.id.widget_euro,primary);views.setTextViewText(R.id.widget_kwh,secondary);
         float valueWidth=spec.sideBySide()?(spec.contentWidth()-12)/2f:spec.contentWidth();
@@ -592,7 +630,7 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         views.setTextViewTextSize(R.id.widget_kwh,android.util.TypedValue.COMPLEX_UNIT_PX,fitSmallValue(context,secondary,valueWidth,40*spec.fontScale,spec.sideBySide()?26:23,true));
         views.setTextViewText(R.id.widget_caption,spec.sideBySide()?(energyFirst?"Consumo · Costo stimato":"Costo stimato · Consumo"):(energyFirst?"CONSUMO DEL PERIODO":"COSTO STIMATO"));
         views.setViewVisibility(R.id.widget_breakdown,android.view.View.GONE);
-        if(spec.breakdown()&&!chart)try{
+        if(!iren&&spec.breakdown()&&!chart)try{
             org.json.JSONArray rows=new org.json.JSONArray(p.getString(KEY_MONTHLY,"[]"));StringBuilder detail=new StringBuilder();
             for(int i=0;i<rows.length()&&i<3;i++){JSONObject row=rows.optJSONObject(i);if(row==null)continue;if(detail.length()>0)detail.append('\n');detail.append(MonthlyChart.label(row)).append(" · ");if(!row.optBoolean("available",true))detail.append("dato mancante");else detail.append(String.format(IT,"%.1f kWh",row.optDouble("kwh"))).append(row.optBoolean("partial")?" *":"");}
             if(detail.length()>0){views.setTextViewText(R.id.widget_breakdown,detail.toString());views.setViewVisibility(R.id.widget_breakdown,android.view.View.VISIBLE);}
@@ -615,8 +653,8 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
             views.setOnClickPendingIntent(R.id.widget_mode_cycle,PendingIntent.getBroadcast(context,2200,unit,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
             org.json.JSONArray rows=chartRows(context);boolean missing=false,partial=false;
             for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||!row.optBoolean("available"))missing=true;if(row!=null&&row.optBoolean("partial"))partial=true;}
-            String note=(partial?"* Corrente parziale":"Dati Enel")+(missing?" · — mancante":"");
-            if("bill".equals(mode)&&!offerCostsRecognized(context))note="Verifica quote fisse in Tariffe";
+            String note=(partial?"* Corrente parziale":iren?"Dati IREN":"Dati Enel")+(missing?" · — mancante":"");
+            if(!iren&&"bill".equals(mode)&&!offerCostsRecognized(context))note="Verifica quote fisse in Tariffe";
             views.setTextViewText(R.id.widget_chart_note,note);
             views.setContentDescription(R.id.widget_chart,MonthlyChart.description(context,rows));
             views.setImageViewBitmap(R.id.widget_chart,MonthlyChart.draw(context,rows,spec,spec.chartHeight(spec.fontScale,showStatus),bitmapPixels));
@@ -633,15 +671,28 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         }
         int layout=spec.statsOnly()?R.layout.costoluce_widget_stats:R.layout.costoluce_widget_small_summary;
         RemoteViews views=new RemoteViews(context.getPackageName(),layout);SharedPreferences p=prefs(context);
-        long savedAt=p.getLong(KEY_TIMESTAMP,0);String energy="— kWh",cost="— €";
-        if(savedAt>0)try{
+        boolean iren=IrenStore.isSelected(context);
+        JSONObject irenData=iren?IrenStore.widget(context):null;
+        long savedAt=iren?irenData.optLong("updatedAt"):p.getLong(KEY_TIMESTAMP,0);
+        String energy="— kWh",cost="— €";
+        if(iren){
+            energy=irenAmount(irenData,"kwh");cost=irenAmount(irenData,"cost");
+        }else if(savedAt>0)try{
             double kwh=Double.parseDouble(p.getString(KEY_KWH,"")),eur=Double.parseDouble(p.getString(KEY_EUR,""));
             if(!Double.isFinite(kwh)||!Double.isFinite(eur)||kwh<0||eur<0)throw new NumberFormatException();
             NumberFormat usage=NumberFormat.getNumberInstance(IT);usage.setMaximumFractionDigits(1);
             energy=usage.format(kwh)+" kWh";cost=NumberFormat.getCurrencyInstance(IT).format(eur);
         }catch(RuntimeException ignored){}
         boolean projected=spec.statsOnly()&&"projection".equals(compactCostMode(context));String projectionReason="";
-        if(projected){WidgetProjection.Result result=compactProjection(context);cost=result.available?"≈ "+NumberFormat.getCurrencyInstance(IT).format(result.value):"— €";projectionReason=result.available?"Proiezione al "+result.to+", media di "+result.sampleDays+" giorni completi. Canone TV separato.":result.reason;}
+        if(projected){
+            if(iren){
+                cost=irenAmount(irenData,"projectedCost");
+                if(!cost.startsWith("—"))cost="≈ "+cost;
+                projectionReason=irenData.optString("forecastNote");
+            }else{
+                WidgetProjection.Result result=compactProjection(context);cost=result.available?"≈ "+NumberFormat.getCurrencyInstance(IT).format(result.value):"— €";projectionReason=result.available?"Proiezione al "+result.to+", media di "+result.sampleDays+" giorni completi. Canone TV separato.":result.reason;
+            }
+        }
         views.setTextViewText(R.id.widget_small_kwh,energy);views.setTextViewText(R.id.widget_small_cost,cost);
         boolean refreshShown=spec.smallRefresh();
         if(spec.statsRefreshPossible()){
@@ -650,10 +701,10 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
             refreshShown=fitSmallValue(context,energy,candidateWidth,usableHeight*.5f,22,true)>=12*density
                     &&fitSmallValue(context,cost,candidateWidth,usableHeight*.5f,22,false)>=12*density;
         }
-        String period=p.getString(KEY_PERIOD,"");if(period==null||period.trim().isEmpty())period="Periodo corrente";
-        if("enel".equals(p.getString(KEY_SOURCE,"")))try{org.json.JSONArray rows=new org.json.JSONArray(p.getString(KEY_MONTHLY,"[]"));if(rows.length()>0)period=compactPeriod(rows);}catch(Exception ignored){}
+        String period=iren?irenPeriod(irenData):p.getString(KEY_PERIOD,"");if(period==null||period.trim().isEmpty())period="Periodo corrente";
+        if(!iren&&"enel".equals(p.getString(KEY_SOURCE,"")))try{org.json.JSONArray rows=new org.json.JSONArray(p.getString(KEY_MONTHLY,"[]"));if(rows.length()>0)period=compactPeriod(rows);}catch(Exception ignored){}
         String date=savedAt>0?new SimpleDateFormat("dd/MM · HH:mm",IT).format(new Date(savedAt)):"In attesa di dati";
-        String status=p.getString(KEY_STATUS,"");
+        String status=iren?"IREN":p.getString(KEY_STATUS,"");
         String description="Consumi misurati: "+energy+". "+(projected?"Proiezione bolletta: ":"Costo corrente stimato: ")+cost+". "+projectionReason+". "+period+". Ultimo aggiornamento: "+date+(status==null||status.isEmpty()?"":". "+status);
         views.setContentDescription(R.id.widget_small_root,description+". Tocca i valori per aprire Costo Luce.");
         Intent open=new Intent(context,MainActivity.class).setAction("com.costoluce.cloud.action.OPEN_WIDGET").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -673,7 +724,7 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
             for(int id:new int[]{R.id.widget_small_kwh,R.id.widget_small_cost,R.id.widget_small_period,R.id.widget_small_updated})views.setOnClickPendingIntent(id,openPending);
         }
         configureSmallRefresh(context,views,refreshShown);
-        if(projected)views.setContentDescription(R.id.widget_small_refresh,"Aggiorna Enel in background. "+projectionReason);
+        if(projected)views.setContentDescription(R.id.widget_small_refresh,(iren?"Apri Costo Luce e aggiorna IREN. ":"Aggiorna Enel in background. ")+projectionReason);
         float fontScale=context.getResources().getConfiguration().fontScale;
         float available=spec.height-(spec.statsOnly()?8:16);
         if(spec.smallSummary())available-=(spec.smallRefresh()?48:Math.max(20,14*fontScale))+(spec.smallDate()?14*fontScale+4:0);
@@ -690,12 +741,14 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
     private static void configureSmallRefresh(Context context,RemoteViews views,boolean refreshShown){
         views.setViewVisibility(R.id.widget_small_refresh,refreshShown?android.view.View.VISIBLE:android.view.View.GONE);
         Intent refresh=new Intent(context,CostoLuceWidgetProvider.class).setAction(ACTION_REFRESH).addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
-        views.setOnClickPendingIntent(R.id.widget_small_refresh,PendingIntent.getBroadcast(context,1002,refresh,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
-        setRefreshAppearance(views,R.id.widget_small_refresh,prefs(context).getBoolean(KEY_BUSY,false));
+        views.setOnClickPendingIntent(R.id.widget_small_refresh,widgetRefresh(context,PendingIntent.getBroadcast(context,1002,refresh,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)));
+        setRefreshAppearance(context,views,R.id.widget_small_refresh);
     }
-    private static void setRefreshAppearance(RemoteViews views,int id,boolean busy){
+    private static void setRefreshAppearance(Context context,RemoteViews views,int id){
+        boolean iren=IrenStore.isSelected(context);
+        boolean busy=iren?irenRefreshing:prefs(context).getBoolean(KEY_BUSY,false);
         views.setImageViewResource(id,busy?R.drawable.costoluce_refresh_busy:R.drawable.costoluce_refresh_icon);
-        views.setContentDescription(id,busy?"Aggiornamento Enel in corso":"Aggiorna i consumi Enel in background");
+        views.setContentDescription(id,busy?(iren?"Aggiornamento IREN in corso":"Aggiornamento Enel in corso"):iren?"Apri Costo Luce e aggiorna IREN":"Aggiorna i consumi Enel in background");
     }
     private static float fitSmallValue(Context context,String text,float widthDp,float heightDp,int desiredSp,boolean bold){
         android.util.DisplayMetrics dm=context.getResources().getDisplayMetrics();
@@ -725,8 +778,8 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         Intent cycle=new Intent(context,CostoLuceWidgetProvider.class).setAction(ACTION_POCKET).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId).putExtra("view",next).setData(android.net.Uri.parse("costoluce://widget-pocket/"+widgetId+"/"+next));
         views.setOnClickPendingIntent(R.id.widget_pocket_cycle,PendingIntent.getBroadcast(context,widgetId,cycle,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
         Intent refresh=new Intent(context,CostoLuceWidgetProvider.class).setAction(ACTION_REFRESH).addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
-        views.setOnClickPendingIntent(R.id.widget_small_refresh,PendingIntent.getBroadcast(context,1002,refresh,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
-        setRefreshAppearance(views,R.id.widget_small_refresh,p.getBoolean(KEY_BUSY,false));
+        views.setOnClickPendingIntent(R.id.widget_small_refresh,widgetRefresh(context,PendingIntent.getBroadcast(context,1002,refresh,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)));
+        setRefreshAppearance(context,views,R.id.widget_small_refresh);
         views.setViewVisibility(R.id.widget_pocket_summary,chart?android.view.View.GONE:android.view.View.VISIBLE);
         views.setViewVisibility(R.id.widget_chart,chart?android.view.View.VISIBLE:android.view.View.GONE);
         if(chart){
@@ -736,6 +789,11 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
             String energy="— kWh",cost="— €";long at=p.getLong(KEY_TIMESTAMP,0);
             try{double kwh=Double.parseDouble(p.getString(KEY_KWH,"")),euro=Double.parseDouble(p.getString(KEY_EUR,""));if(at>0&&Double.isFinite(kwh)&&kwh>=0&&Double.isFinite(euro)&&euro>=0){NumberFormat nf=NumberFormat.getNumberInstance(IT);nf.setMaximumFractionDigits(1);energy=nf.format(kwh)+" kWh";cost=NumberFormat.getCurrencyInstance(IT).format(euro);}}catch(RuntimeException ignored){}
             String period=p.getString(KEY_PERIOD,"Periodo corrente");try{org.json.JSONArray rows=new org.json.JSONArray(p.getString(KEY_MONTHLY,"[]"));if(rows.length()>0)period=compactPeriod(rows);}catch(Exception ignored){}
+            if(IrenStore.isSelected(context)){
+                JSONObject state=IrenStore.widget(context);
+                period=irenPeriod(state);
+                energy=irenAmount(state,"kwh");cost=irenAmount(state,"cost");
+            }
             views.setTextViewText(R.id.widget_small_period,period);views.setTextViewText(R.id.widget_small_kwh,energy);views.setTextViewText(R.id.widget_small_cost,cost);
             float body=spec.height-64-14*spec.fontScale;
             views.setTextViewTextSize(R.id.widget_small_kwh,android.util.TypedValue.COMPLEX_UNIT_PX,fitSmallValue(context,energy,spec.width-16,body*.56f,26,true));
@@ -758,8 +816,13 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         if(!spec.fullPages())return createSmallViews(context,spec);
         RemoteViews views = new RemoteViews(context.getPackageName(), spec.unified()?R.layout.costoluce_widget_unified:spec.sideBySide()?R.layout.costoluce_widget_wide:R.layout.costoluce_widget);
         SharedPreferences p = prefs(context);
-        long savedAt = p.getLong(KEY_TIMESTAMP, 0L);
-        if (savedAt <= 0L) {
+        boolean iren=IrenStore.isSelected(context);
+        JSONObject irenData=iren?IrenStore.widget(context):null;
+        long savedAt=iren?irenData.optLong("updatedAt"):p.getLong(KEY_TIMESTAMP,0L);
+        if (iren) {
+            views.setTextViewText(R.id.widget_period,irenPeriod(irenData));
+            views.setTextViewText(R.id.widget_period_badge,"IREN");
+        } else if (savedAt <= 0L) {
             views.setTextViewText(R.id.widget_euro, "—");
             views.setTextViewText(R.id.widget_kwh, "— kWh");
             if (readConfiguration(context) == null) {
@@ -803,10 +866,10 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
                 views.setTextViewText(R.id.widget_updated, "Dati da riconfigurare");
             }
         }
-        String status = p.getString(KEY_STATUS, "");
+        String status = iren ? (irenRefreshing ? "Aggiornamento IREN in corso" : "") : p.getString(KEY_STATUS, "");
         views.setTextViewText(R.id.widget_status,
                 status == null || status.isEmpty() ? "↻  Aggiorna consumi e costo" : status);
-        setRefreshAppearance(views,R.id.widget_refresh,p.getBoolean(KEY_BUSY,false));
+        setRefreshAppearance(context,views,R.id.widget_refresh);
 
         // No click on widget_root: some launchers prefer the parent's click
         // over the refresh button's click, making refresh look unresponsive.
@@ -821,14 +884,14 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_period, openPending);
         views.setOnClickPendingIntent(R.id.widget_updated, openPending);
 
-        // Clicking Refresh must NEVER launch an Activity. Deliver the user's
-        // interaction to this explicit AppWidgetProvider broadcast receiver,
-        // then enqueue the Enel network JobService without a UI screen.
+        // Enel can refresh through its background JobService. IREN uses the
+        // foreground activity so the portal can show any login verification.
         Intent refreshIntent = new Intent(context, CostoLuceWidgetProvider.class);
         refreshIntent.setAction(ACTION_REFRESH);
         refreshIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         PendingIntent refreshPending = PendingIntent.getBroadcast(context, 1002, refreshIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        refreshPending=widgetRefresh(context,refreshPending);
         views.setOnClickPendingIntent(R.id.widget_refresh, refreshPending);
         views.setOnClickPendingIntent(R.id.widget_status, refreshPending);
         boolean chart = !spec.unified() && p.getInt("page_"+widgetId,0)==1;
@@ -844,14 +907,14 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
             views.setOnClickPendingIntent(buttons[i],PendingIntent.getBroadcast(context,2100+i,unit,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
         }
         try {
-            if("enel".equals(p.getString(KEY_SOURCE,""))){
+            if(!iren&&"enel".equals(p.getString(KEY_SOURCE,""))){
                 org.json.JSONArray list=new org.json.JSONArray(p.getString(KEY_MONTHLY,"[]"));StringBuilder shortPeriod=new StringBuilder();boolean ongoing=false;
                 String[] names=new java.text.DateFormatSymbols(IT).getShortMonths();
                 java.util.Calendar now=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Rome"));
                 for(int i=0;i<list.length();i++){JSONObject row=list.getJSONObject(i);if(i>0)shortPeriod.append(" + ");shortPeriod.append(names[row.getInt("month")-1]).append(' ').append(row.getInt("year"));if(row.getInt("year")==now.get(java.util.Calendar.YEAR)&&row.getInt("month")==now.get(java.util.Calendar.MONTH)+1)ongoing=true;}
                 if(shortPeriod.length()>0)views.setTextViewText(R.id.widget_period,shortPeriod.toString());
                 views.setTextViewText(R.id.widget_period_badge,ongoing?"In corso":"Archiviato");
-            }else views.setTextViewText(R.id.widget_period_badge,savedAt>0?"Stima":"Da collegare");
+            }else if(!iren) views.setTextViewText(R.id.widget_period_badge,savedAt>0?"Stima":"Da collegare");
         }catch(Exception ignored){}
 
         views.setViewVisibility(R.id.widget_spacer,chart?android.view.View.GONE:android.view.View.VISIBLE);
@@ -862,7 +925,7 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         if(!"kwh".equals(p.getString("display_unit","eur"))){
             try{WidgetConfiguration c=readConfiguration(context);if(c!=null&&WidgetPricing.parse(c.ratesJson,c.resident).hasFixedCosts())views.setTextViewText(R.id.widget_caption,"COSTO TOTALE STIMATO");}catch(Exception ignored){}
         }
-        if ("kwh".equals(p.getString("display_unit","eur")) && savedAt>0) {
+        if (!iren && "kwh".equals(p.getString("display_unit","eur")) && savedAt>0) {
             try {
                 NumberFormat usage=NumberFormat.getNumberInstance(IT);usage.setMaximumFractionDigits(1);
                 views.setTextViewText(R.id.widget_euro,usage.format(Double.parseDouble(p.getString(KEY_KWH,"0")))+" kWh");
