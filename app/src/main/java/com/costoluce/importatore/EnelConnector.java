@@ -155,22 +155,11 @@ public final class EnelConnector {
         CookieHandler previous = CookieHandler.getDefault();
         try {
             CookieHandler.setDefault(jar);
-            report(progress, "Fase 1/4: apertura pagina di accesso Enel...");
-            String loginHtml = request(LOGIN, null, deadline);
-            String key = hiddenValue(loginHtml, "sessionDataKey");
-            if (key == null) throw new IOException("La pagina di accesso Enel è cambiata (sessionDataKey assente). La connessione automatica non è disponibile.");
-            report(progress, "Fase 2/4: verifica accesso Enel...");
-            String authHtml = request(AUTH, "username="+encode(credentials.username)+"&password="+encode(credentials.password)
-                    +"&sessionDataKey="+encode(key)+"&tocommonauth=true", deadline);
-            String saml = hiddenValue(authHtml, "SAMLResponse");
-            if (saml == null) throw new IOException("Autenticazione Enel non completata. Può essere richiesto un passaggio aggiuntivo o il login può essere cambiato.");
-            report(progress, "Fase 3/4: conferma sessione Enel...");
-            request(SAML, "SAMLResponse="+encode(saml), deadline);
+            signIn(credentials, deadline, progress);
             report(progress, "Fase 4/4: recupero del periodo corrente...");
             Result billing;
             try{billing=readRange(credentials,window.from,to,deadline);}
             catch(IOException|JSONException unavailable){if(documents==null)throw unavailable;billing=new Result(0,"",0,java.util.Collections.emptyList());billing.consumptionAvailable=false;}
-
             java.util.TreeMap<Integer,MonthUsage> archive=new java.util.TreeMap<>();
             for(MonthUsage month:billing.monthly)archive.put(month.year*100+month.month,month);
             if(requested!=null&&(!archive.containsKey(detailYear*100+detailMonth)||archive.get(detailYear*100+detailMonth).daily.isEmpty())){
@@ -225,6 +214,37 @@ public final class EnelConnector {
             jar.getCookieStore().removeAll();
             CookieHandler.setDefault(previous);
         }
+    }
+
+    static synchronized String fetchLatestTariffs(Credentials credentials, EnelInvoices.TariffReader reader)
+            throws Exception {
+        credentials.validate();
+        long deadline = System.nanoTime() + MAX_SYNC_MS * 1_000_000L;
+        CookieManager session = new CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER);
+        CookieHandler previous = CookieHandler.getDefault();
+        try {
+            CookieHandler.setDefault(session);
+            signIn(credentials, deadline, null);
+            return EnelInvoices.latestTariffs(credentials,
+                    (address, form, size) -> requestBytes(address, form, deadline, size), reader);
+        } finally {
+            session.getCookieStore().removeAll();
+            CookieHandler.setDefault(previous);
+        }
+    }
+
+    private static void signIn(Credentials credentials, long deadline, Progress progress) throws IOException {
+        report(progress, "Fase 1/4: apertura pagina di accesso Enel...");
+        String loginHtml = request(LOGIN, null, deadline);
+        String key = hiddenValue(loginHtml, "sessionDataKey");
+        if (key == null) throw new IOException("La pagina di accesso Enel è cambiata (sessionDataKey assente). La connessione automatica non è disponibile.");
+        report(progress, "Fase 2/4: verifica accesso Enel...");
+        String authHtml = request(AUTH, "username="+encode(credentials.username)+"&password="+encode(credentials.password)
+                +"&sessionDataKey="+encode(key)+"&tocommonauth=true", deadline);
+        String saml = hiddenValue(authHtml, "SAMLResponse");
+        if (saml == null) throw new IOException("Autenticazione Enel non completata. Può essere richiesto un passaggio aggiuntivo o il login può essere cambiato.");
+        report(progress, "Fase 3/4: conferma sessione Enel...");
+        request(SAML, "SAMLResponse="+encode(saml), deadline);
     }
 
     static String[] requestedMonthRange(int year,int month,Calendar reference)throws IOException {

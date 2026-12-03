@@ -12,8 +12,8 @@ android {
         applicationId 'com.costoluce.cloud'
         minSdk 24
         targetSdk 36
-        versionCode 78
-        versionName '6.24.24'
+        versionCode 79
+        versionName '6.24.25'
         testInstrumentationRunner 'com.costoluce.importatore.WidgetSmokeTestRunner'
     }
 

@@ -1,7 +1,7 @@
-name: APK Costo Luce 6.24.24
+name: APK Costo Luce 6.24.25
 on:
   push:
-    branches: [codex/apk-tariffe-iren-6.24.24]
+    branches: [codex/apk-bolletta-automatica-6.24.25]
 permissions:
   contents: read
 jobs:
@@ -48,12 +48,12 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > apk-certificates.txt
           grep -Fxq 'Signer #1 certificate SHA-256 digest: d606a1e40470676df2f5ac6ccf8f7f151e43c672efb97cc090ff31018a0b7a94' apk-certificates.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > apk-badging.txt
-          grep -Fq "package: name='com.costoluce.cloud' versionCode='78' versionName='6.24.24'" apk-badging.txt
+          grep -Fq "package: name='com.costoluce.cloud' versionCode='79' versionName='6.24.25'" apk-badging.txt
           mkdir -p dist
-          cp "$apk" dist/CostoLuce_v6.24.24_Anteprima_Tariffe_PDF.apk
+          cp "$apk" dist/CostoLuce_v6.24.25_Bolletta_Automatica.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: CostoLuce-v6.24.24-anteprima-tariffe-PDF
-          path: dist/CostoLuce_v6.24.24_Anteprima_Tariffe_PDF.apk
+          name: CostoLuce-v6.24.25-bolletta-automatica
+          path: dist/CostoLuce_v6.24.25_Bolletta_Automatica.apk
           if-no-files-found: error
           retention-days: 7

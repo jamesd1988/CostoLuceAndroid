@@ -118,11 +118,42 @@
     const nativeOpen = XMLHttpRequest.prototype.open;
     const nativeSend = XMLHttpRequest.prototype.send;
     const observed = new WeakMap();
+    let tariffInvoice = '', tariffDocument = '';
+    window.costoLuceIrenExpectPdf = id => { tariffInvoice = id; tariffDocument = ''; };
+    window.costoLuceIrenPdfSize = () => tariffDocument.length;
+    window.costoLuceIrenPdfChunk = (offset, length) => tariffDocument.slice(offset, offset + length);
+
+    function observeTariffDownload(request, entry, body) {
+        if (!entry || !tariffInvoice) return;
+        const {url,method} = entry;
+        const post = url.pathname === '/v3/api/downloadpdf' && method === 'POST';
+        const get = url.pathname === '/v3/api/downloadpdfbpm' && method === 'GET';
+        if (!post && !get) return;
+        let id;
+        try { id = post ? JSON.parse(body)?.codFattura : url.searchParams.get('numeroFattura'); }
+        catch (_) { return; }
+        if (String(id) !== tariffInvoice) return;
+        request.addEventListener('loadend', () => {
+            if (String(id) !== tariffInvoice || request.status < 200 || request.status >= 300) return;
+            try {
+                const destination = new URL(request.responseURL);
+                if (destination.origin !== origin || destination.pathname !== url.pathname) return;
+                const response = request.responseType === 'json' ? request.response : JSON.parse(request.responseText);
+                const document = response?.data?.document;
+                if (response?.status?.codice === '000' && typeof document === 'string'
+                        && /^JVBERi[0-3]/.test(document) && document.length <= 8_000_000) tariffDocument = document;
+            } catch (_) { /* Missing or unusable PDF. */ }
+        }, {once:true});
+    }
+
     XMLHttpRequest.prototype.open = function (method, url) {
         const result = nativeOpen.apply(this, arguments);
         observed.delete(this);
         const kind = responseKind(url, method);
-        if (kind) observed.set(this, {kind, url: new URL(url, origin)});
+        try {
+            const parsed = new URL(url, origin);
+            if (parsed.origin === origin) observed.set(this, {kind, url:parsed, method:method.toUpperCase()});
+        } catch (_) { /* No matching request. */ }
         return result;
     };
     function matchesSupply(kind,url) {
@@ -133,14 +164,18 @@
     }
     XMLHttpRequest.prototype.send = function () {
         const entry = observed.get(this);
-        if (entry) {
+        observeTariffDownload(this, entry, arguments[0]);
+        if (entry?.kind) {
             const {kind,url} = entry;
             if (!matchesSupply(kind,url)) return nativeSend.apply(this, arguments);
             const request = (latestRequest[kind] || 0) + 1;
             latestRequest[kind] = request;
             if (kind === 'invoices') snapshot.archiveLoading = true;
             else if (kind === 'daily') snapshot.dailyLoading = true;
-            else delete snapshot[kind];
+            else {
+                delete snapshot[kind];
+                if (kind === 'bill') delete snapshot.documentIdentity;
+            }
             this.addEventListener('loadend', () => {
                 if (latestRequest[kind] !== request) return;
                 if (kind === 'invoices') snapshot.archiveLoading = false;
@@ -164,6 +199,15 @@
                     }
                     if (kind !== 'invoices') {
                         snapshot[kind] = parsers[kind](payload);
+                        if (kind === 'bill') {
+                            const bill = payload?.data?.fatturaBean;
+                            snapshot.documentIdentity = bill ? {
+                                id: String(bill.nome || ''),
+                                supply: String(bill.idFornituraDwh || ''),
+                                electrical: String(bill.commodity || '').toUpperCase() === 'ELE'
+                                    && bill.flagMultiCommodity !== 'Y'
+                            } : null;
+                        }
                         return;
                     }
                     if (payload?.status?.codice !== '000' || !Array.isArray(payload.data?.fatture)) return;

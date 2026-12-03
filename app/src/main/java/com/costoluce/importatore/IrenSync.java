@@ -28,6 +28,7 @@ import java.util.Scanner;
 final class IrenSync {
     private final MainActivity host;
     private final FrameLayout container;
+    private final boolean tariffOnly;
     private LinearLayout overlay;
     private FrameLayout browserSlot;
     private String message = "";
@@ -57,10 +58,18 @@ final class IrenSync {
     private String lastWeek = "";
     private int archivePages;
     private String historyNote = "";
+    private final java.util.ArrayDeque<String> tariffCandidates = new java.util.ArrayDeque<>();
+    private String tariffInvoice;
+    private long tariffDeadline;
 
     IrenSync(MainActivity host, FrameLayout container) {
+        this(host, container, false);
+    }
+
+    IrenSync(MainActivity host, FrameLayout container, boolean tariffOnly) {
         this.host = host;
         this.container = container;
+        this.tariffOnly = tariffOnly;
     }
 
     static boolean supportsDocumentStart() {
@@ -174,13 +183,20 @@ final class IrenSync {
             }
         }
         if (now - started >= TIMEOUT) {
-            complete("IrenYou non ha completato tutte le richieste.");
+            if (tariffOnly) fail("IrenYou non ha completato il recupero del PDF.");
+            else complete("IrenYou non ha completato tutte le richieste.");
+            return;
+        }
+        if ("tariff-document".equals(stage) && now >= tariffDeadline) {
+            fail("IrenYou non ha restituito il PDF della bolletta selezionata.");
             return;
         }
         if (!callbackPending && official(portal.getUrl())) {
             callbackPending = true;
+            String target = tariffInvoice == null ? "null" : "{id:" + JSONObject.quote(tariffInvoice)
+                    + ",supply:" + JSONObject.quote(incoming.optString("supply")) + "}";
             portal.evaluateJavascript("typeof costoLuceIrenStep==='function'?JSON.stringify(costoLuceIrenStep("
-                    + JSONObject.quote(stage) + ")):'{}'", result -> {
+                    + JSONObject.quote(stage) + "," + target + ")):'{}'", result -> {
                 callbackPending = false;
                 if (finished || host.isFinishing()) return;
                 try {
@@ -232,12 +248,27 @@ final class IrenSync {
             case "bills":
                 readBills(update);
                 break;
+            case "tariff-other-supply":
+                openNextTariffInvoice();
+                break;
+            case "tariff-ready":
+                int length = update.optInt("bytes");
+                if (tariffOnly && length > 0 && length <= 8_000_000) {
+                    callbackPending = true;
+                    readPdfChunk(new StringBuilder(length), length);
+                }
+                break;
             default:
                 break;
         }
     }
 
     private void readConsumption(JSONObject update) throws JSONException {
+        if (tariffOnly) {
+            incoming.put("supply", Uri.decode(update.getString("supply")));
+            openBills();
+            return;
+        }
         boolean isFirstPoll = onContract == 0;
         long now = SystemClock.elapsedRealtime();
         if (isFirstPoll) {
@@ -268,8 +299,12 @@ final class IrenSync {
             complete("Per più forniture luce vengono aggiornati i consumi della fornitura selezionata.");
             return;
         }
+        openBills();
+    }
+
+    private void openBills() {
         stage = "bills";
-        onBills = now;
+        onBills = SystemClock.elapsedRealtime();
         progress("Lettura delle bollette emesse…", false);
         portal.loadUrl(ORIGIN + AREA + "spese");
     }
@@ -284,10 +319,62 @@ final class IrenSync {
             progress("Lettura delle bollette emesse · pagina " + pages + "…", false);
         }
         if (update.optBoolean("archiveComplete")) {
-            complete(historyNote);
+            if (tariffOnly) {
+                JSONArray invoices = incoming.optJSONArray("invoices");
+                java.util.List<JSONObject> latestFirst = new java.util.ArrayList<>();
+                for (int i = 0; invoices != null && i < invoices.length(); i++) {
+                    JSONObject row = invoices.optJSONObject(i);
+                    if (row != null && row.optString("id").matches("[A-Za-z0-9_-]{1,64}")
+                            && row.optDouble("amount", -1) >= 0) latestFirst.add(row);
+                }
+                latestFirst.sort((a, b) -> b.optString("issued").compareTo(a.optString("issued")));
+                for (JSONObject row : latestFirst) tariffCandidates.add(row.optString("id"));
+                openNextTariffInvoice();
+            } else complete(historyNote);
         } else if (SystemClock.elapsedRealtime() - onBills > 35_000) {
-            complete((historyNote + " Archivio fatture IREN aggiornato solo in parte.").trim());
+            if (tariffOnly) fail("IrenYou non ha completato la lettura dell’archivio.");
+            else complete((historyNote + " Archivio fatture IREN aggiornato solo in parte.").trim());
         }
+    }
+
+    private void openNextTariffInvoice() {
+        tariffInvoice = tariffCandidates.poll();
+        if (tariffInvoice == null) {
+            fail("Nessuna bolletta luce trovata per la fornitura IREN selezionata.");
+            return;
+        }
+        stage = "tariff-document";
+        tariffDeadline = SystemClock.elapsedRealtime() + 35_000;
+        progress("Recupero del PDF dell’ultima bolletta IREN…", false);
+        portal.loadUrl(ORIGIN + AREA + "info-bolletta/" + Uri.encode(tariffInvoice));
+    }
+
+    private void readPdfChunk(StringBuilder base64, int total) {
+        int length = Math.min(64_000, total - base64.length());
+        portal.evaluateJavascript("window.costoLuceIrenPdfChunk(" + base64.length() + "," + length + ")", raw -> {
+            if (finished || host.isFinishing()) return;
+            try {
+                Object decoded = new org.json.JSONTokener(raw).nextValue();
+                if (!(decoded instanceof String) || ((String) decoded).length() != length)
+                    throw new IllegalArgumentException("PDF incompleto");
+                base64.append((String) decoded);
+                if (base64.length() < total) {
+                    readPdfChunk(base64, total);
+                    return;
+                }
+                JSONObject current = IrenStore.credentials(host).readJson();
+                if (!IrenStore.isSelected(host) || current == null || !authProfile.equals(current.optString("profile")))
+                    throw new IllegalStateException("Fornitura cambiata");
+                byte[] pdf = java.util.Base64.getDecoder().decode(base64.toString());
+                if (pdf.length < 5 || pdf.length > 6_000_000 || pdf[0] != '%' || pdf[1] != 'P'
+                        || pdf[2] != 'D' || pdf[3] != 'F' || pdf[4] != '-')
+                    throw new IllegalArgumentException("PDF non valido");
+                dispose();
+                host.onIrenTariffPdf(pdf);
+            } catch (Exception invalid) {
+                fail("Il PDF IREN non è leggibile.");
+            }
+        });
     }
 
     private void copy(JSONObject data, String key) throws JSONException {
@@ -366,7 +453,8 @@ final class IrenSync {
 
     private void fail(String text) {
         dispose();
-        host.onIrenSyncFinished(text + " I dati salvati restano disponibili.", true);
+        if (tariffOnly) host.onIrenTariffFailure(text);
+        else host.onIrenSyncFinished(text + " I dati salvati restano disponibili.", true);
     }
 
     void dispose() {

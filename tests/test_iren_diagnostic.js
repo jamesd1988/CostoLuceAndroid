@@ -66,10 +66,10 @@ const browser = {window: {}, location, XMLHttpRequest: FakeRequest, URL};
 browser.window.top = browser.window;
 vm.runInNewContext(source, browser);
 
-function request(url, method = 'GET') {
+function request(url, method = 'GET', body) {
     const xhr = new FakeRequest();
     xhr.open(method, url);
-    xhr.send();
+    xhr.send(body);
     return xhr;
 }
 function snapshot() { return JSON.parse(browser.window.costoLuceIrenSnapshot()); }
@@ -88,6 +88,21 @@ request('/v3/api/dettaglio-bolletta').complete(bill);
 assert.equal(snapshot().bill.amount, 105.5);
 request('/v3/api/dettaglio-bolletta').complete(bill, 401);
 assert.equal(snapshot().bill, undefined);
+assert.equal(snapshot().documentIdentity, undefined);
+const pdfDocument = Buffer.from('%PDF-fixture').toString('base64');
+const pdfResponse = {status:{codice:'000'},data:{document:pdfDocument}};
+browser.window.costoLuceIrenExpectPdf('fixture-invoice');
+request('/v3/api/downloadpdf','POST',JSON.stringify({codFattura:'other-invoice'})).complete(pdfResponse);
+assert.equal(browser.window.costoLuceIrenPdfSize(),0);
+request('/v3/api/downloadpdf','POST',JSON.stringify({codFattura:'fixture-invoice'})).complete(pdfResponse);
+assert.equal(browser.window.costoLuceIrenPdfSize(),pdfDocument.length);
+assert.equal(browser.window.costoLuceIrenPdfChunk(0,7),pdfDocument.slice(0,7));
+browser.window.costoLuceIrenExpectPdf('fixture-invoice');
+request('/v3/api/downloadpdfbpm?numeroFattura=fixture-invoice').complete(pdfResponse,403);
+assert.equal(browser.window.costoLuceIrenPdfSize(),0);
+request('/v3/api/downloadpdfbpm?numeroFattura=fixture-invoice').complete(pdfResponse);
+assert.equal(browser.window.costoLuceIrenPdfSize(),pdfDocument.length);
+assert.equal(JSON.stringify(snapshot()).includes(pdfDocument),false);
 location.pathname = '/login';
 assert.deepEqual(snapshot(), {});
 console.log('Diagnostica IREN: risposte, assenze e richieste concorrenti verificate.');
@@ -221,6 +236,14 @@ assert.equal(nextPageClicks,1);
 autoData.archivePages = 2;
 archiveControls=[];
 assert.equal(autoWindow.costoLuceIrenStep('bills').archiveComplete,true);
+autoLocation.pathname = '/area-riservata/info-bolletta/fixture-invoice';
+autoData = {documentIdentity:{id:'fixture-invoice',supply:'different',electrical:true}};
+autoWindow.costoLuceIrenExpectPdf = () => {};
+autoWindow.costoLuceIrenPdfSize = () => pdfDocument.length;
+const requestedBill = {id:'fixture-invoice',supply:'fixture-supply'};
+assert.equal(autoWindow.costoLuceIrenStep('tariff-document',requestedBill).state,'tariff-other-supply');
+autoData.documentIdentity.supply = 'fixture-supply';
+assert.equal(autoWindow.costoLuceIrenStep('tariff-document',requestedBill).state,'tariff-ready');
 console.log('Aggiornamento IREN: accesso, selezione luce, consumi e paginazione fatture verificati con un portale simulato.');
 
 const {adapt} = require('../app/src/main/assets/iren-history');

@@ -125,9 +125,50 @@
         return true;
     };
 
-    window.costoLuceIrenStep = stage => {
+    let lastPdfCandidate = '', openedPdfMenu = null, pdfRequested = false;
+    const triedPdfMenus = new WeakSet();
+    function tariffDocumentStep(path, data, target) {
+        if (!target || path !== area + 'info-bolletta/' + encodeURIComponent(target.id)) return {state:'waiting'};
+        if (lastPdfCandidate !== target.id) {
+            lastPdfCandidate = target.id;
+            pdfRequested = false;
+            openedPdfMenu = null;
+            window.costoLuceIrenExpectPdf('');
+        }
+        const identity = data.documentIdentity;
+        if (identity?.id !== target.id) return {state:'waiting'};
+        if (!identity.electrical || identity.supply !== target.supply) return {state:'tariff-other-supply'};
+        const bytes = window.costoLuceIrenPdfSize();
+        if (bytes > 0) return {state:'tariff-ready', bytes};
+        if (pdfRequested) return {state:'waiting'};
+        const select = Array.from(document.querySelectorAll('mat-select[placeholder="Azioni"]'))
+            .find(node => visible(node) && !triedPdfMenus.has(node) && node.getAttribute('aria-disabled') !== 'true');
+        const actions = openedPdfMenu
+            ? document.querySelectorAll('[role="option"]')
+            : document.querySelectorAll('button, a');
+        const download = Array.from(actions)
+            .find(node => visible(node) && normalize(node.textContent) === 'scarica bolletta');
+        if (download) {
+            window.costoLuceIrenExpectPdf(target.id);
+            pdfRequested = true;
+            download.click();
+        } else if (openedPdfMenu?.getAttribute('aria-expanded') === 'true') {
+            if (Array.from(actions).some(visible)) {
+                openedPdfMenu.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+                openedPdfMenu = null;
+            }
+        } else if (select) {
+            openedPdfMenu = select;
+            triedPdfMenus.add(select);
+            select.click();
+        }
+        return {state:'waiting'};
+    }
+
+    window.costoLuceIrenStep = (stage, target) => {
         const path = location.pathname.replace(/\/$/, '');
         const result = () => JSON.parse(window.costoLuceIrenSnapshot?.() || '{}');
+        if (stage === 'tariff-document' && path !== '/login') return tariffDocumentStep(path, result(), target);
         if (path === '/login') {
             if (dismissLoginPrompt()) return {state:'waiting'};
             const form = loginForm();
