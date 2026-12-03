@@ -5,9 +5,15 @@
 
     function showSource() {
         byId('invoiceRateSource').textContent = invoiceRateMonth
-            ? 'Base delle stime: bolletta · ' + italianMonth(Number(invoiceRateMonth.slice(0,4)), Number(invoiceRateMonth.slice(5,7)))
+            ? 'Tariffe in uso dalla bolletta di ' + italianMonth(Number(invoiceRateMonth.slice(0,4)), Number(invoiceRateMonth.slice(5,7)))
             : '';
         byId('restoreInvoiceRates').hidden = !invoiceRateMonth || !localStorage.getItem(backupKey());
+    }
+
+    function showImportedRows() {
+        rateFilter = 'all';
+        rateRowsExpanded = true;
+        try { localStorage.setItem('costoluce_rate_filter_v2', rateFilter); } catch (_) {}
     }
 
     function activate(rates) {
@@ -18,6 +24,7 @@
         rateUndo = null;
         saveRateUndo();
         invoiceRateMonth = rates._invoiceMonth || '';
+        if (invoiceRateMonth) showImportedRows();
         byId('resident').checked = rates._resident;
         if (irenSelected) {
             irenPriceReady = rates._confirmed;
@@ -56,8 +63,8 @@
             if (!invoiceRateMonth) localStorage.setItem(backupKey(), JSON.stringify(previous));
             persist(rates);
             activate(rates);
-            return 'Tariffe aggiornate dal dettaglio ' + plan.month
-                + '. Le voci ricorrenti sono conteggiate una volta per mese.';
+            return 'Tariffe aggiornate. ' + (customKeys.length + Object.keys(values).length)
+                + ' voci salvate in Tariffe e applicate alle stime.';
         } catch (_) {
             return 'Impossibile salvare le tariffe della bolletta.';
         }

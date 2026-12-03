@@ -434,7 +434,7 @@ public final class MainActivity extends Activity {
             JSONObject plan = InvoiceTariffPlan.from(preview, iren ? "iren" : "enel");
             web.evaluateJavascript("window.applyInvoiceTariffs&&window.applyInvoiceTariffs(" + plan + ")", response -> {
                 if (IrenStore.isSelected(this) != iren) return;
-                String status = "Tariffe da bolletta aggiornate.";
+                String status;
                 try {
                     Object decoded = new org.json.JSONTokener(response == null ? "null" : response).nextValue();
                     status = decoded instanceof String ? (String) decoded : "Impossibile salvare le tariffe della bolletta.";
@@ -443,14 +443,16 @@ public final class MainActivity extends Activity {
                 showTariffPdfResult(status + "\n\n" + details);
             });
         } catch (Exception invalid) {
-            showTariffPdfResult("Tariffe da verificare. " + (invalid instanceof IllegalArgumentException
-                    ? invalid.getMessage() : "Profilo della bolletta non utilizzabile.") + "\n\n" + details);
+            String status = "Tariffe ancora da aggiornare. " + (invalid instanceof IllegalArgumentException
+                    ? invalid.getMessage() : "Profilo della bolletta non utilizzabile.");
+            tariffStatus(status);
+            showTariffPdfResult(status + "\n\n" + details);
         }
     }
 
     private void showTariffPdfResult(String message) {
         if (isFinishing() || isDestroyed() || !isCalculatorPage()) return;
-        new AlertDialog.Builder(this).setTitle("Anteprima tariffe dal PDF")
+        new AlertDialog.Builder(this).setTitle("Tariffe dalla bolletta")
                 .setMessage(message).setNegativeButton("Carica PDF", (dialog, button) -> openTariffPdf())
                 .setPositiveButton("Chiudi", null).show();
     }

@@ -52,4 +52,27 @@ assert(ctx2.removeRate('vat'));assert(Math.abs(ctx2.recalc()-full/1.1)<1e-8);ass
 const before=vm.runInContext('JSON.stringify(serializedRates())',ctx2);ctx2.requestResetRates();assert.strictEqual(byId('rateResetConfirm').hidden,false);ctx2.cancelResetRates();assert.strictEqual(vm.runInContext('JSON.stringify(serializedRates())',ctx2),before);
 ctx2.resetRates();assert.strictEqual(vm.runInContext('customKeys.length',ctx2),0);assert.strictEqual(byId('rateFields').children.length,10);assert(Math.abs(ctx2.recalc()-baseline)<1e-8);
 ctx2.loadCustomRates([{id:'custom_ok',name:'<b>Testo</b>',type:'fixed',value:4},{id:'custom_ok',name:'Duplicato',type:'variable',value:9},{id:'custom_bad',name:'Negativo',type:'fixed',value:-1}]);assert.strictEqual(vm.runInContext('customKeys.length',ctx2),1);assert.strictEqual(vm.runInContext('rateMeta.custom_ok.name',ctx2),'<b>Testo</b>');
-console.log('PASS: create fixed/variable rows, delete with confirmation, protected Energy, exclusions in totals, persistent removal and undo, reset confirmation and validation');
+const invoiceCode=fs.readFileSync(__dirname+'/../app/src/main/assets/invoice-rate-ui.js','utf8');
+vm.runInContext(invoiceCode,ctx2);
+const plan={provider:'enel',month:'2026-02',energy:.12,excise:.02,vat:10,resident:false,rows:[
+  {name:'Commercializzazione',type:'fixed',value:4},
+  {name:'Trasporto',type:'variable',value:.04},
+  {name:'Rete',type:'fixed',value:3}
+]};
+ctx2.setRateFilter('fixed');
+assert.match(ctx2.window.applyInvoiceTariffs(plan),/6 voci salvate/);
+assert.strictEqual(saved.get('costoluce_rate_filter_v2'),'all');
+assert.strictEqual(JSON.parse(saved.get('costoluce_rates_v1'))._custom.length,3);
+assert.strictEqual(byId('rateFields').children.filter(row=>!row.hidden).length,6);
+assert.match(byId('invoiceRateSource').textContent,/febbraio 2026/i);
+const invoiceTotal=ctx2.recalc();
+assert(Math.abs(invoiceTotal-(479*(.12+.02+.04)+2*(4+3))*1.1)<1e-8);
+const reopened={...ctx,window:{location:{href:''}}};
+vm.createContext(reopened);vm.runInContext(code,reopened);vm.runInContext(invoiceCode,reopened);
+assert.strictEqual(reopened.recalc(),invoiceTotal,'Imported rates are used after relaunch');
+vm.runInContext('irenSelected=true; invoiceRateMonth=""',ctx2);
+assert.match(ctx2.window.applyInvoiceTariffs({...plan,provider:'iren',energy:.14}),/6 voci salvate/);
+assert.strictEqual(JSON.parse(saved.get('costoluce_rates_iren_v1')).energy,.14);
+assert.strictEqual(JSON.parse(saved.get('costoluce_rates_v1')).energy,.12);
+assert.strictEqual(saved.get('costoluce_iren_prices_confirmed'),'1');
+console.log('PASS: tariff editing, invoice import, row visibility, recalculation, persistence and provider separation');

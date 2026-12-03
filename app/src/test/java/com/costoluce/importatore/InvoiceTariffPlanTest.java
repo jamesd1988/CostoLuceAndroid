@@ -33,6 +33,28 @@ public class InvoiceTariffPlanTest {
                 PdfTariffPreview.parse(TWO_MONTHS.replace("TOTALE BOLLETTA 37,40", "TOTALE BOLLETTA 40,00")), "iren"));
     }
 
+    @Test public void changedComponentsDoNotPreventImportOfTheLatestMonth() throws Exception {
+        String invoice = TWO_MONTHS.replace("COM.E 01/01/2026", "Quota precedente 01/01/2026")
+                .replace("Euro/cliente 4,00 1 4,00 10%\nImposte",
+                        "Euro/giorno 0,25 28 7,00 10%\nImposte")
+                .replace("imponibile euro 34,00 3,40", "imponibile euro 37,00 3,70")
+                .replace("TOTALE BOLLETTA 37,40", "TOTALE BOLLETTA 40,70");
+        var plan = InvoiceTariffPlan.from(PdfTariffPreview.parse(invoice), "iren");
+        var rows = plan.getJSONArray("rows");
+        assertEquals(1, rows.length());
+        assertEquals("COM.E", rows.getJSONObject(0).getString("name"));
+        assertEquals("fixed", rows.getJSONObject(0).getString("type"));
+        assertEquals(7, rows.getJSONObject(0).getDouble("value"), .000001);
+    }
+
+    @Test public void repeatedUnitPriceRemainsOneVariableRate() throws Exception {
+        String invoice = TWO_MONTHS.replace("COM.E", "Trasporto").replace("Euro/cliente 4,00 1", "Euro/kWh 0,04 100");
+        var rows = InvoiceTariffPlan.from(PdfTariffPreview.parse(invoice), "iren").getJSONArray("rows");
+        assertEquals(1, rows.length());
+        assertEquals("variable", rows.getJSONObject(0).getString("type"));
+        assertEquals(.04, rows.getJSONObject(0).getDouble("value"), .000001);
+    }
+
     @Test public void mixedProvidersAndRepeatedSameMonthAreRejected() {
         assertThrows(IllegalArgumentException.class, () -> InvoiceTariffPlan.from(PdfTariffPreview.parse(TWO_MONTHS), "enel"));
         String repeated = TWO_MONTHS.replace("COM.E 01/02/2026 - 28/02/2026", "COM.E 01/01/2026 - 31/01/2026");
