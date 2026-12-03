@@ -216,7 +216,7 @@ public final class EnelConnector {
         }
     }
 
-    static synchronized String fetchLatestTariffs(Credentials credentials, EnelInvoices.TariffReader reader)
+    static synchronized EnelInvoices.TariffResult fetchLatestTariffs(Credentials credentials, EnelInvoices.TariffReader reader)
             throws Exception {
         credentials.validate();
         long deadline = System.nanoTime() + MAX_SYNC_MS * 1_000_000L;

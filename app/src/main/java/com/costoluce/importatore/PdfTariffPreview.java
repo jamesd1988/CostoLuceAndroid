@@ -74,6 +74,7 @@ final class PdfTariffPreview {
     final List<Row> rows = new ArrayList<>();
     int unrecognized;
     BigDecimal invoiceTotal;
+    String provider = "";
 
     static PdfTariffPreview parse(String text) {
         PdfTariffPreview result = new PdfTariffPreview();
@@ -92,6 +93,9 @@ final class PdfTariffPreview {
                 continue;
             }
             if (detail && SECTION.matcher(line).matches()) section = line;
+            if (detail && COLUMN_HEADER.matcher(line).matches()) result.provider = "enel";
+            if (detail && line.toLowerCase(Locale.ROOT).startsWith("unità di misura costo unitario quantità totale iva"))
+                result.provider = "iren";
             if (table) {
                 Matcher total = INVOICE_TOTAL.matcher(line);
                 if (total.matches()) {

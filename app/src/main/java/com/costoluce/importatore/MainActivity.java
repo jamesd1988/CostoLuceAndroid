@@ -322,16 +322,15 @@ public final class MainActivity extends Activity {
     }
 
     private void previewTariffPdf(Uri uri) {
+        boolean iren = IrenStore.isSelected(this);
         background.execute(() -> {
-            String result;
             try {
-                byte[] pdf = readInvoicePdf(uri);
-                result = readPdfTariffs(pdf).message();
+                PdfTariffPreview preview = readPdfTariffs(readInvoicePdf(uri));
+                uiHandler.post(() -> applyTariffPdf("PDF caricato", preview, iren));
             } catch (Exception unreadable) {
-                result = "PDF non leggibile. Seleziona un documento non protetto, entro 6 MB e 30 pagine.";
+                uiHandler.post(() -> showTariffPdfResult(
+                        "PDF non leggibile. Seleziona un documento non protetto, entro 6 MB e 30 pagine."));
             }
-            final String message = result;
-            uiHandler.post(() -> showTariffPdfResult(message));
         });
     }
 
@@ -374,7 +373,7 @@ public final class MainActivity extends Activity {
         tariffFetchBusy = true;
         tariffStatus("Recupero dell’ultima bolletta Enel…");
         background.execute(() -> {
-            String result;
+            EnelInvoices.TariffResult result;
             try {
                 EnelConnector.Credentials account = new EnelCredentialStore(this).read();
                 result = EnelConnector.fetchLatestTariffs(account, (pdf, invoiceId) -> {
@@ -385,13 +384,14 @@ public final class MainActivity extends Activity {
                     return PdfTariffPreview.parse(text);
                 });
             } catch (Exception unavailable) {
-                result = "Impossibile recuperare l’ultima bolletta Enel. Puoi caricare il PDF di dettaglio.";
+                result = new EnelInvoices.TariffResult(
+                        "Impossibile recuperare l’ultima bolletta Enel. Puoi caricare il PDF di dettaglio.", null);
             }
-            final String message = result;
+            final EnelInvoices.TariffResult latest = result;
             uiHandler.post(() -> {
                 tariffFetchBusy = false;
                 tariffStatus("");
-                if (!IrenStore.isSelected(this)) showTariffPdfResult(message);
+                applyTariffPdf(latest.message, latest.preview, false);
             });
         });
     }
@@ -400,25 +400,52 @@ public final class MainActivity extends Activity {
         irenSync = null;
         tariffStatus("Lettura del PDF IREN…");
         background.execute(() -> {
-            String result;
-            try { result = "Ultima bolletta IREN\n\n" + readPdfTariffs(pdf).message(); }
-            catch (Exception unreadable) { result = "Il PDF IREN non è leggibile. Puoi caricare il PDF di dettaglio."; }
-            final String message = result;
-            uiHandler.post(() -> finishIrenTariffPreview(message));
+            try {
+                PdfTariffPreview preview = readPdfTariffs(pdf);
+                uiHandler.post(() -> finishIrenTariffPreview("Ultima bolletta IREN", preview));
+            } catch (Exception unreadable) {
+                uiHandler.post(() -> finishIrenTariffPreview(
+                        "Il PDF IREN non è leggibile. Puoi caricare il PDF di dettaglio.", null));
+            }
         });
     }
 
     void onIrenTariffFailure(String message) {
-        finishIrenTariffPreview(message);
+        finishIrenTariffPreview(message, null);
     }
 
-    private void finishIrenTariffPreview(String message) {
+    private void finishIrenTariffPreview(String message, PdfTariffPreview preview) {
         irenSync = null;
         tariffFetchBusy = false;
         tariffStatus("");
         showTariffVerification(false);
         onIrenSyncStatus("", false, false, false);
-        if (IrenStore.isSelected(this)) showTariffPdfResult(message);
+        applyTariffPdf(message, preview, true);
+    }
+
+    private void applyTariffPdf(String title, PdfTariffPreview preview, boolean iren) {
+        if (!isCalculatorPage() || isFinishing() || IrenStore.isSelected(this) != iren) return;
+        if (preview == null || preview.rows.isEmpty()) {
+            showTariffPdfResult(preview == null ? title : title + "\n\n" + preview.message());
+            return;
+        }
+        String details = title + "\n\n" + preview.message();
+        try {
+            JSONObject plan = InvoiceTariffPlan.from(preview, iren ? "iren" : "enel");
+            web.evaluateJavascript("window.applyInvoiceTariffs&&window.applyInvoiceTariffs(" + plan + ")", response -> {
+                if (IrenStore.isSelected(this) != iren) return;
+                String status = "Tariffe da bolletta aggiornate.";
+                try {
+                    Object decoded = new org.json.JSONTokener(response == null ? "null" : response).nextValue();
+                    status = decoded instanceof String ? (String) decoded : "Impossibile salvare le tariffe della bolletta.";
+                } catch (org.json.JSONException invalid) { status = "Impossibile salvare le tariffe della bolletta."; }
+                tariffStatus(status);
+                showTariffPdfResult(status + "\n\n" + details);
+            });
+        } catch (Exception invalid) {
+            showTariffPdfResult("Tariffe da verificare. " + (invalid instanceof IllegalArgumentException
+                    ? invalid.getMessage() : "Profilo della bolletta non utilizzabile.") + "\n\n" + details);
+        }
     }
 
     private void showTariffPdfResult(String message) {

@@ -48,7 +48,7 @@ public class EnelInvoicesTest {
         rows.put(new JSONObject().put("Numerodocumento", "222222").put("Dataemissione", "2099-01-01").put("Importofattura", 30).put("Statopagabilita", "ANNULLATA"));
         byte[] supplies = cards().toString().getBytes(StandardCharsets.UTF_8);
         List<String> downloads = new ArrayList<>();
-        String message = EnelInvoices.latestTariffs(credentials(), (url, form, max) -> {
+        EnelInvoices.TariffResult result = EnelInvoices.latestTariffs(credentials(), (url, form, max) -> {
             if (url.startsWith(EnelInvoices.CARDS)) return supplies;
             if (url.equals(EnelInvoices.ARCHIVE)) return data.toString().getBytes(StandardCharsets.UTF_8);
             assertTrue(url.contains("000123456789"));
@@ -60,7 +60,7 @@ public class EnelInvoicesTest {
                 Energia €/kWh 0,10 100 10,00
                 """));
         assertEquals(2, downloads.size());
-        assertTrue(message.contains("1 righe con importo verificato su 1"));
+        assertEquals(1, result.preview.rows.size());
     }
     @Test(expected=JSONException.class)public void loginHtmlIsNotPdf()throws Exception{EnelInvoices.pdf("<html>Login required</html>".getBytes(StandardCharsets.UTF_8));}
     @Test(expected=JSONException.class)public void ambiguousSupplyIsRejected()throws Exception{JSONObject root=cards();root.getJSONObject("data").getJSONArray("Cards").put(root.getJSONObject("data").getJSONArray("Cards").getJSONObject(1));EnelInvoices.supply(root,POD,"");}

@@ -15,6 +15,11 @@ final class EnelInvoices {
     interface Transport {byte[] request(String address,String form,int maxBytes)throws IOException;}
     interface DocumentReader {IssuedInvoice read(byte[] pdf)throws Exception;}
     interface TariffReader {PdfTariffPreview read(byte[] pdf, String invoiceId)throws Exception;}
+    static final class TariffResult {
+        final String message;
+        final PdfTariffPreview preview;
+        TariffResult(String message, PdfTariffPreview preview) { this.message = message; this.preview = preview; }
+    }
     static final class Outcome {
         final List<IssuedInvoice> invoices=new ArrayList<>();
         String status="Fatture: aggiornamento non completato. Archivio precedente conservato.";
@@ -52,7 +57,7 @@ final class EnelInvoices {
     }
     static String canonical(String id){return id.replaceFirst("^0+(?!$)","");}
 
-    static String latestTariffs(EnelConnector.Credentials credentials, Transport http, TariffReader reader)
+    static TariffResult latestTariffs(EnelConnector.Credentials credentials, Transport http, TariffReader reader)
             throws Exception {
         Supply supply = supply(new JSONObject(new String(http.request(CARDS, null, 2_000_000),
                 java.nio.charset.StandardCharsets.UTF_8)), credentials.pod, credentials.fiscalCode);
@@ -67,20 +72,21 @@ final class EnelInvoices {
                 break;
             }
         }
-        if (latest == null) return "Nessuna bolletta luce disponibile per la fornitura Enel.";
+        if (latest == null) return new TariffResult("Nessuna bolletta luce disponibile per la fornitura Enel.", null);
         boolean foundPdf = false;
         for (boolean legacy : new boolean[]{false, true}) {
             try {
                 PdfTariffPreview preview = reader.read(pdf(http.request(download(supply, latest, legacy), null, 8_500_000)),
                         latest.getString("Numerodocumento"));
                 foundPdf = true;
-                if (!preview.rows.isEmpty()) return "Ultima bolletta Enel · " + latest.getString("Dataemissione") + "\n\n" + preview.message();
+                if (!preview.rows.isEmpty()) return new TariffResult(
+                        "Ultima bolletta Enel · " + latest.getString("Dataemissione"), preview);
             } catch (Exception unavailable) {
                 if (Thread.currentThread().isInterrupted()) throw unavailable;
             }
         }
-        return foundPdf ? "Il PDF recuperato da Enel è privo di Elementi di dettaglio leggibili."
-                : "Impossibile recuperare il PDF dell’ultima bolletta Enel.";
+        return new TariffResult(foundPdf ? "Il PDF recuperato da Enel è privo di Elementi di dettaglio leggibili."
+                : "Impossibile recuperare il PDF dell’ultima bolletta Enel.", null);
     }
     static long amount(Object raw){String s=String.valueOf(raw).trim();if(s.contains(","))s=s.replace(".","").replace(",",".");return new BigDecimal(s).movePointRight(2).longValueExact();}
     static String download(Supply s,JSONObject doc,boolean legacy)throws Exception{

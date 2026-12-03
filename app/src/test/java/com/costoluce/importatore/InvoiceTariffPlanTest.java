@@ -1,0 +1,41 @@
+package com.costoluce.importatore;
+
+import static org.junit.Assert.*;
+import org.junit.Test;
+
+public class InvoiceTariffPlanTest {
+    private static final String TWO_MONTHS = """
+            ELEMENTI DI DETTAGLIO
+            SPESA PER LA MATERIA ENERGIA Importo € 34,00
+            Unità di Misura Costo Unitario Quantità Totale IVA
+            Prezzo di vendita di energia elettrica 01/01/2026 - 31/01/2026 Euro/kWh 0,10 100 10,00 10%
+            Prezzo di vendita di energia elettrica 01/02/2026 - 28/02/2026 Euro/kWh 0,12 100 12,00 10%
+            COM.E 01/01/2026 - 31/01/2026 Euro/cliente 4,00 1 4,00 10%
+            COM.E 01/02/2026 - 28/02/2026 Euro/cliente 4,00 1 4,00 10%
+            Imposte Domestici 01/01/2026 - 31/01/2026 Euro/kWh 0,02 100 2,00 10%
+            Imposte Domestici 01/02/2026 - 28/02/2026 Euro/kWh 0,02 100 2,00 10%
+            IVA AGEVOLATA (10%) su imponibile euro 34,00 3,40
+            TOTALE BOLLETTA 37,40
+            """;
+
+    @Test public void recurringFeeIsImportedOnceAndUsesLatestUnitPrice() throws Exception {
+        var plan = InvoiceTariffPlan.from(PdfTariffPreview.parse(TWO_MONTHS), "iren");
+        assertEquals("2026-02", plan.getString("month"));
+        assertEquals(.12, plan.getDouble("energy"), .000001);
+        assertEquals(.02, plan.getDouble("excise"), .000001);
+        assertFalse(plan.getBoolean("resident"));
+        assertEquals(1, plan.getJSONArray("rows").length());
+        assertEquals(4, plan.getJSONArray("rows").getJSONObject(0).getDouble("value"), .000001);
+    }
+
+    @Test public void incompleteTotalsDoNotReplaceRates() {
+        assertThrows(IllegalArgumentException.class, () -> InvoiceTariffPlan.from(
+                PdfTariffPreview.parse(TWO_MONTHS.replace("TOTALE BOLLETTA 37,40", "TOTALE BOLLETTA 40,00")), "iren"));
+    }
+
+    @Test public void mixedProvidersAndRepeatedSameMonthAreRejected() {
+        assertThrows(IllegalArgumentException.class, () -> InvoiceTariffPlan.from(PdfTariffPreview.parse(TWO_MONTHS), "enel"));
+        String repeated = TWO_MONTHS.replace("COM.E 01/02/2026 - 28/02/2026", "COM.E 01/01/2026 - 31/01/2026");
+        assertThrows(IllegalArgumentException.class, () -> InvoiceTariffPlan.from(PdfTariffPreview.parse(repeated), "iren"));
+    }
+}

@@ -85,6 +85,8 @@
             tariffs = {...initial};
             for (const key of Object.keys(initial)) if (Number.isFinite(saved?.[key])) tariffs[key] = saved[key];
             loadRateMeta(saved?._meta); loadCustomRates(saved?._custom);
+            invoiceRateMonth = saved?._invoiceMonth || '';
+            if (typeof saved?._resident === 'boolean') byId('resident').checked = saved._resident;
         }
         irenSelected = active;
         updatedAt = active ? (snapshot.updatedAt || 0) : 0;
@@ -97,11 +99,14 @@
             tariffs = {...initial};
             for (const key of Object.keys(initial)) if (Number.isFinite(saved[key])) tariffs[key] = saved[key];
             loadRateMeta(saved._meta); loadCustomRates(saved._custom);
+            invoiceRateMonth = saved._invoiceMonth || '';
+            if (typeof saved._resident === 'boolean') byId('resident').checked = saved._resident;
             setMonths(enelRatesState.months,enelRatesState.billingAnchor);
             enelRatesState = null;
         }
         byId('irenRateSetup').hidden = !active;
         byId('irenRateStatus').textContent = irenPriceReady ? 'Tariffe IREN confermate per le stime.' : '';
+        if (typeof scope.refreshInvoiceRateSource === 'function') scope.refreshInvoiceRateSource();
         document.querySelector('#openAccountSettings small').textContent = 'Gestore selezionato · ' + (active?'IREN':'Enel');
         if (typeof scope.setIrenSyncMode === 'function') scope.setIrenSyncMode(active, snapshot.updatedAt || 0);
         if (!active && !changed) return;
