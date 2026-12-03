@@ -11,11 +11,11 @@ import java.util.regex.Pattern;
 /** Reads verifiable line items from an electricity invoice's detailed price table. */
 final class PdfTariffPreview {
     private static final String NUMBER = "[+−-]?(?:\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d+(?:[,.]\\d+)?)";
-    private static final String UNIT = "(?:€|euro)\\s*/\\s*(?:kWh|(?:kW\\s*/\\s*)?(?:giorn[oi]|mes[ei]|ann[oi]))|%";
+    private static final String UNIT = "(?:€|euro)\\s*/\\s*(?:kWh|(?:(?:kW|cliente)\\s*/\\s*)?(?:giorn[oi]|mes[ei]|ann[oi]))|%";
     private static final String QUANTITY_UNIT = "(?:\\s+(?:kWh|giorn[oi]|mes[ei]|kW|ann[oi]|€))?";
     private static final String VAT_COLUMN = "(?:\\s+(?:" + NUMBER + "\\s*%|\\(?V\\d{1,2}\\)?))?";
     private static final String END = VAT_COLUMN + "\\s+(" + NUMBER + ")(?:\\s*(?:€|euro))?" + VAT_COLUMN + "$";
-    private static final Pattern UNIT_PRICE = pattern("^(.+?)\\s+(" + UNIT + ")\\s*(" + NUMBER + ")\\s+(" + NUMBER + ")" + QUANTITY_UNIT + END);
+    private static final Pattern UNIT_PRICE = pattern("^(.+?)\\s+(" + UNIT + ")\\s*(" + NUMBER + ")\\s+(?:(?:mesi|mese|giorni|giorno)\\s*)?(" + NUMBER + ")" + QUANTITY_UNIT + END);
     private static final Pattern PRICE_UNIT = pattern("^(.+?)\\s+(" + NUMBER + ")" + QUANTITY_UNIT + "\\s+(" + NUMBER + ")\\s*(" + UNIT + ")" + END);
     private static final Pattern QUANTITY_FIRST = pattern("^(.+?)\\s+(" + NUMBER + ")" + QUANTITY_UNIT + "\\s+(" + UNIT + ")\\s*(" + NUMBER + ")" + END);
     private static final Pattern UNIT_MARKER = pattern(UNIT);
@@ -23,14 +23,27 @@ final class PdfTariffPreview {
     private static final Pattern HEADER = pattern("(?:prezz[oi]|corrispettiv[oi]|cost[oi])\\s+unitari[oi]\\b");
     private static final Pattern OTHER_CHARGE = pattern("^(?:totale|subtotale)\\b|\\b(?:canone (?:rai|tv)|deposito|ricalcol\\w*|conguagl\\w*|mora|arretrat\\w*|bonus|indennizz\\w*|rateizz\\w*)\\b");
     private static final Pattern OTHER_SUPPLY = pattern("^(?:spesa (?:per (?:la vendita di |il )?)?|fornitura (?:di )?)gas(?: naturale)?(?:\\s*[:·–-].*)?$");
+    private static final Pattern COLUMN_HEADER = pattern("^Descrizione Cod\\. IVA Periodo di riferimento Unità di misura Quantità Totale$");
+    private static final Pattern ENEL_POWER = pattern("^(.+?)\\s+(" + NUMBER + ")\\s+kW\\s+(" + NUMBER + ")\\s+mesi?\\s*(" + NUMBER + ")\\s+(" + NUMBER + ")$");
+    private static final Pattern ENEL_IVA = pattern("^(IVA)\\s+(" + NUMBER + ")% su imponibile di euro (" + NUMBER + ")\\s*€\\s*(" + NUMBER + ")$");
+    private static final Pattern ENEL_V1 = pattern("\\s+(V\\d{1,2})(?:\\s+dal (\\d{2}/\\d{2}/\\d{2,4}) al (\\d{2}/\\d{2}/\\d{2,4}))?$");
+    private static final Pattern SECTION = pattern("^(Spesa per .+|Componenti relative ai meccanismi perequativi|Oneri generali .+\\(Asos\\)|Rimanenti oneri generali \\(Arim\\)|Imposte e iva)$");
     private static final BigDecimal CENT = new BigDecimal("0.01");
 
     static final class Row {
-        final String name, unit;
+        final String name, unit, period;
         final BigDecimal price, quantity, billed, calculated;
+        String section = "";
 
         Row(String name, String unit, String price, String quantity, String billed) {
-            this.name = name;
+            Matcher fiscal = ENEL_V1.matcher(name);
+            if (fiscal.find()) {
+                this.name = name.substring(0, fiscal.start());
+                period = fiscal.group(2) == null ? "" : fiscal.group(2) + " – " + fiscal.group(3);
+            } else {
+                this.name = name;
+                period = "";
+            }
             this.unit = unit.replaceAll("\\s+", "").toLowerCase(Locale.ROOT).replace("euro", "€");
             this.price = number(price);
             this.quantity = number(quantity);
@@ -58,9 +71,10 @@ final class PdfTariffPreview {
     static PdfTariffPreview parse(String text) {
         PdfTariffPreview result = new PdfTariffPreview();
         boolean detail = false, table = false;
-        String preceding = "";
-        for (String raw : text.split("\\R")) {
-            String line = raw.replace('\u00a0', ' ').replace('\u202f', ' ').replaceAll("\\s+", " ").trim();
+        String preceding = "", section = "";
+        String[] lines = text.split("\\R");
+        for (int i = 0; i < lines.length; i++) {
+            String line = normalized(lines[i]);
             if (TITLE.matcher(line).matches()) {
                 detail = true;
                 table = false;
@@ -70,15 +84,37 @@ final class PdfTariffPreview {
                 detail = table = false;
                 continue;
             }
-            if (detail && !table && HEADER.matcher(preceding + " " + line).find()) {
+            if (detail && SECTION.matcher(line).matches()) section = line;
+            if (detail && !table && (HEADER.matcher(preceding + " " + line).find() || COLUMN_HEADER.matcher(line).matches())) {
                 table = true;
                 continue;
             }
             preceding = line;
-            if (!table || !UNIT_MARKER.matcher(line).find() || OTHER_CHARGE.matcher(line).find()) continue;
-            Row row = parseRow(line);
+            if (!table || OTHER_CHARGE.matcher(line).find()) continue;
+            Row row = null;
+            if (line.equals("€/kW di potenza") && i + 2 < lines.length
+                    && normalized(lines[i + 2]).equals("impegnata/ mese")) {
+                Matcher power = ENEL_POWER.matcher(normalized(lines[i + 1]));
+                if (power.matches()) {
+                    BigDecimal quantity = number(power.group(3)).multiply(number(power.group(4)));
+                    row = new Row(power.group(1), "€/kW/mese", power.group(2), quantity.toPlainString(), power.group(5));
+                    i += 2;
+                }
+            } else if (line.endsWith("(DISPbt, parte") && i + 2 < lines.length
+                    && normalized(lines[i + 2]).equals("fissa)")) {
+                row = parseRow(line + " fissa) " + normalized(lines[i + 1]));
+                if (row != null) i += 2;
+            } else {
+                Matcher tax = ENEL_IVA.matcher(line);
+                if (tax.matches()) row = new Row(tax.group(1), "%", tax.group(2), tax.group(3), tax.group(4));
+                else if (UNIT_MARKER.matcher(line).find()) row = parseRow(line);
+                else continue;
+            }
             if (row == null) result.unrecognized++;
-            else result.rows.add(row);
+            else {
+                row.section = section;
+                result.rows.add(row);
+            }
         }
         return result;
     }
@@ -90,6 +126,10 @@ final class PdfTariffPreview {
         if (row.matches()) return new Row(row.group(1), row.group(3), row.group(4), row.group(2), row.group(5));
         row = UNIT_PRICE.matcher(line);
         return row.matches() ? new Row(row.group(1), row.group(2), row.group(3), row.group(4), row.group(5)) : null;
+    }
+
+    private static String normalized(String raw) {
+        return raw.replace('\u00a0', ' ').replace('\u202f', ' ').replaceAll("\\s+", " ").trim();
     }
 
     private static BigDecimal number(String value) {
@@ -111,9 +151,15 @@ final class PdfTariffPreview {
                 + "Seleziona il PDF degli Elementi di dettaglio della bolletta luce.";
         StringBuilder text = new StringBuilder();
         int verified = 0;
+        String previousSection = "";
         for (Row row : rows) {
             if (row.matches()) verified++;
+            if (!row.section.isEmpty() && !row.section.equals(previousSection)) {
+                text.append(row.section).append("\n\n");
+                previousSection = row.section;
+            }
             text.append(row.name).append(" · ").append(row.basis()).append('\n')
+                    .append(row.period.isEmpty() ? "" : row.period + "\n")
                     .append(decimal(row.price)).append(' ').append(row.unit.equals("€/kwh") ? "€/kWh" : row.unit)
                     .append(" × ").append(decimal(row.quantity)).append(" → ").append(decimal(row.calculated)).append(" €")
                     .append(" · in fattura ").append(decimal(row.billed)).append(" €")

@@ -55,4 +55,26 @@ public class PdfTariffPreviewTest {
         assertTrue(result.rows.get(0).matches());
         assertTrue(PdfTariffPreview.parse("Elementi di dettaglio\nPrezzo medio\nQuota € / kWh 0,2 200 40").rows.isEmpty());
     }
+
+    @Test public void verifiesEnelRowsWithWrappedColumnCells() {
+        PdfTariffPreview result = PdfTariffPreview.parse("""
+                Dettaglio importi della bolletta sintetica per l'ENERGIA ELETTRICA
+                Prezzo
+                Descrizione Cod. IVA Periodo di riferimento Unità di misura Quantità Totale
+                unitario
+                Quota fissa V1 dal 01/01/26 al 31/01/26 €/cliente/ mese 2,0000 mesi 1 2,00
+                Componente di dispacciamento (DISPbt, parte
+                V1 €/cliente/ mese 0,10 mesi 1 0,10
+                fissa)
+                €/kW di potenza
+                Quota potenza V1 dal 01/01/26 al 31/01/26 1,50 kW 3,0 mesi1 4,50
+                impegnata/ mese
+                IVA 10% su imponibile di euro 6,60 € 0,66
+                """);
+        assertEquals(4, result.rows.size());
+        assertEquals(0, result.unrecognized);
+        assertEquals("Componente di dispacciamento (DISPbt, parte fissa)", result.rows.get(1).name);
+        assertEquals("01/01/26 – 31/01/26", result.rows.get(2).period);
+        for (PdfTariffPreview.Row row : result.rows) assertTrue(row.name, row.matches());
+    }
 }
