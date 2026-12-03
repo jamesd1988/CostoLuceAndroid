@@ -77,4 +77,27 @@ public class PdfTariffPreviewTest {
         assertEquals("01/01/26 – 31/01/26", result.rows.get(2).period);
         for (PdfTariffPreview.Row row : result.rows) assertTrue(row.name, row.matches());
     }
+
+    @Test public void readsIrenPeriodUnitsAndReconcilesTheInvoice() {
+        PdfTariffPreview result = PdfTariffPreview.parse("""
+                Prezzo medio 0,200 €/kWh
+                ELEMENTI DI DETTAGLIO
+                SPESA PER LA MATERIA ENERGIA Importo € 26,00
+                Unità di Misura Costo Unitario Quantità Totale IVA
+                Componente COM.E 01/01/2026 - 31/01/2026 Euro/cliente 12,00 1 12,00 10%
+                Energia 01/01/2026 - 31/01/2026 Euro/kWh 0,14 100 14,00 10%
+                SPESA PER IL TRASPORTO Importo € 4,50
+                Componente potenza 01/01/2026 - 31/01/2026 Euro/kW 1,50 3,0 4,50 10%
+                IVA AGEVOLATA (10%) su imponibile euro 30,50 3,05
+                TOTALE BOLLETTA 33,55
+                """);
+        assertEquals(4, result.rows.size());
+        assertEquals(0, result.unrecognized);
+        assertEquals("Componente COM.E", result.rows.get(0).name);
+        assertEquals("€/cliente", result.rows.get(0).unit);
+        assertEquals("€/kw", result.rows.get(2).unit);
+        assertEquals("01/01/2026 – 31/01/2026", result.rows.get(2).period);
+        for (PdfTariffPreview.Row row : result.rows) assertTrue(row.name, row.matches());
+        assertTrue(result.message().contains("Totale bolletta: 33,55 € · Coincide"));
+    }
 }
