@@ -7,7 +7,7 @@ const offerFixedRows=[
 const billFixedRows=[...offerFixedRows,
   {id:'custom_arera_rete_fissa',name:'Rete · quota fissa',value:1.92,aliases:['rete quota fissa','rete fissa','quota fissa rete']},
   {id:'custom_arera_rete_potenza',name:'Rete · quota potenza',value:5.88,aliases:['rete quota potenza','rete potenza','quota potenza rete']},
-  {id:'custom_arera_qualita_potenza',name:'Rete · qualità quota potenza',value:.0497,aliases:['rete qualita quota potenza','rete qualita potenza','qualita quota potenza']}
+  {id:'custom_arera_qualita_potenza',name:'Rete · qualità quota potenza',value:.0497,aliases:['rete qualita quota potenza','rete qualita potenza','qualita quota potenza','perequazione quota potenza']}
 ];
 function normalizedOfferName(name){return String(name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim()}
 function missingOfferRows(reference=offerFixedRows){

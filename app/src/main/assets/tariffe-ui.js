@@ -10,8 +10,13 @@ function renderTariffSummaries(){
   period.textContent=label+' · '+names.join(' + ');
   const arera=byId('tariffAreraSummary');
   arera.textContent=areraImport?(areraImport.resident?'Residente':'Non residente')+' · '+decimal(areraImport.power,1)+' kW · '+areraMonthLabel(areraImport.period):'Profilo da verificare · Controlla i valori';
-  try{const missing=missingOfferRows(billFixedRows);byId('tariffOfferSummary').textContent=missing.length?'Completa quote fisse · '+missing.length+' da verificare':'Quote fisse · verifica riferimento';}
-  catch(conflict){byId('tariffOfferSummary').textContent='Quote fisse · controlla le tue voci';}
+  const offerButton=byId('offerComplete');
+  offerButton.disabled=true;
+  try{
+    const missing=missingOfferRows(billFixedRows);
+    offerButton.disabled=missing.length===0;
+    byId('tariffOfferSummary').textContent=missing.length?'Completa quote fisse · '+missing.length+' da verificare':'Quote fisse · tutte riconosciute';
+  }catch(conflict){byId('tariffOfferSummary').textContent='Quote fisse · controlla le tue voci';}
 }
 
 function renderBillingChoices(){

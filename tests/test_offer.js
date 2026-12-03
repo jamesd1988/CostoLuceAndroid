@@ -50,4 +50,22 @@ const ctx2={...ctx,window:{location:{href:''}}};vm.createContext(ctx2);vm.runInC
 ctx2.resetRates();ctx2.openNewRate();byId('rateName').value='Commercializzazione vendita';ctx2.setDraftType('fixed');byId('rateAmount').value='14';assert(ctx2.saveRateEditor());assert(ctx2.completeOfferFixed());assert.equal(vm.runInContext('customKeys.length',ctx2),2,'Recognize manually added rows');assert.equal(vm.runInContext('tariffs[customKeys[0]]',ctx2),14);
 ctx2.resetRates();ctx2.openNewRate();byId('rateName').value='Commercializzazione vendita';byId('rateAmount').value='0.02';assert(ctx2.saveRateEditor());const before=vm.runInContext('JSON.stringify(serializedRates())',ctx2);assert.equal(ctx2.completeOfferFixed(),false,'Conflicting variable row needs explicit review');assert.equal(vm.runInContext('JSON.stringify(serializedRates())',ctx2),before,'No partial insertion on conflict');
 ctx2.resetRates();for(let i=0;i<29;i++){ctx2.openNewRate();byId('rateName').value='Voce '+i;byId('rateAmount').value='1';assert(ctx2.saveRateEditor())}const full=vm.runInContext('JSON.stringify(serializedRates())',ctx2);assert.equal(ctx2.completeOfferFixed(),false);assert.equal(vm.runInContext('JSON.stringify(serializedRates())',ctx2),full,'Capacity check is atomic');
-console.log('PASS: missing offer fixed costs, VAT, no duplicates, pencil edits, recognized existing rows, persistence, conflict and capacity checks');
+ctx2.resetRates();
+ctx2.loadCustomRates([
+  {id:'custom_pdf_0',name:'Commercializzazione vendita',type:'fixed',value:12},
+  {id:'custom_pdf_1',name:'Componente di dispacciamento (DISPbt, parte fissa)',type:'fixed',value:.09225},
+  {id:'custom_pdf_2',name:'CDispD (Dispacciamento)',type:'variable',value:.025043},
+  {id:'custom_pdf_3',name:'Rete · Quota fissa',type:'fixed',value:1.92},
+  {id:'custom_pdf_4',name:'Rete · Quota potenza',type:'fixed',value:5.88},
+  {id:'custom_pdf_5',name:'Perequazione · Quota potenza',type:'fixed',value:.049701},
+  {id:'custom_pdf_6',name:'Perequazione · Quota consumi',type:'variable',value:.00283}
+]);
+ctx2.setChartMode('bill');
+assert.equal(byId('billPricingNotice').hidden,true,'Recognize the power charge already imported from the detailed PDF');
+const imported=vm.runInContext('JSON.stringify(serializedRates())',ctx2);
+assert(ctx2.completeBillOffer());
+assert.equal(vm.runInContext('JSON.stringify(serializedRates())',ctx2),imported,'Completing fixed charges must preserve the imported name and exact amount');
+assert(ctx2.removeRate('custom_pdf_1'));
+assert.match(byId('billPricingText').textContent,/DISPbt/,'Variable dispatch does not replace the missing fixed dispatch charge');
+assert.doesNotMatch(byId('billPricingText').textContent,/qualità quota potenza/);
+console.log('PASS: missing offer costs, imported Enel aliases, no duplicates, persistence, conflicts and capacity');
