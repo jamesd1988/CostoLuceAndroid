@@ -146,8 +146,10 @@
         const actions = openedPdfMenu
             ? document.querySelectorAll('[role="option"]')
             : document.querySelectorAll('button, a');
-        const download = Array.from(actions)
-            .find(node => visible(node) && normalize(node.textContent) === 'scarica bolletta');
+        const download = Array.from(actions).find(node => visible(node) && !node.disabled
+            && node.getAttribute('aria-disabled') !== 'true'
+            && [node.textContent,node.getAttribute('aria-label')].some(label =>
+                ['scarica bolletta','scarica la bolletta','scarica pdf'].includes(normalize(label))));
         if (download) {
             window.costoLuceIrenExpectPdf(target.id);
             pdfRequested = true;
@@ -202,6 +204,7 @@
         }
         if (path.startsWith(contractPrefix)) {
             if (!selectedElectrical) return {state:'signed-in'};
+            if (stage === 'tariff-supply') return {state:'consumption', supply:path.slice(contractPrefix.length)};
             const consumption = tab('consumi');
             if (consumption && consumption.getAttribute('aria-selected') !== 'true') consumption.click();
             const monthly = tab('storico consumi');

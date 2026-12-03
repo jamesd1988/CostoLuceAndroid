@@ -70,6 +70,7 @@ final class IrenSync {
         this.host = host;
         this.container = container;
         this.tariffOnly = tariffOnly;
+        if (tariffOnly) stage = "tariff-supply";
     }
 
     static boolean supportsDocumentStart() {
@@ -124,6 +125,12 @@ final class IrenSync {
             settings.setAllowContentAccess(false);
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             portal.setWebViewClient(new WebViewClient() {
+                @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                    if (view == portal && !finished)
+                        fail("La pagina IrenYou si è chiusa. Riapri la lettura della bolletta e riprova.");
+                    return true;
+                }
+
                 @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
                     if (request.isForMainFrame()) {
                         timer.post(() -> {

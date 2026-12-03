@@ -105,7 +105,33 @@ assert.equal(browser.window.costoLuceIrenPdfSize(),pdfDocument.length);
 assert.equal(JSON.stringify(snapshot()).includes(pdfDocument),false);
 location.pathname = '/login';
 assert.deepEqual(snapshot(), {});
-console.log('Diagnostica IREN: risposte, assenze e richieste concorrenti verificate.');
+
+async function checkPdfFetch() {
+    const bytes = new TextEncoder().encode('%PDF-fixture').buffer;
+    const fetchBrowser = {window:{},location:{...location,pathname:'/area-riservata/info-bolletta/test'},
+        XMLHttpRequest:class {open(){} send(){}},URL,ArrayBuffer,btoa};
+    fetchBrowser.window.top=fetchBrowser.window;
+    fetchBrowser.window.fetch=async url=>({
+        url:new URL(url,location.origin).href,ok:true,headers:new Headers({'content-type':'application/pdf'}),
+        clone:()=>({arrayBuffer:async()=>bytes})
+    });
+    vm.runInNewContext(source,fetchBrowser);
+    const portal=fetchBrowser.window;
+    portal.costoLuceIrenExpectPdf('fixture-invoice');
+    await portal.fetch('/v3/api/downloadpdfbpm?numeroFattura=wrong-invoice');
+    await new Promise(setImmediate);
+    assert.equal(portal.costoLuceIrenPdfSize(),0);
+    await portal.fetch('/v3/api/downloadpdfbpm?numeroFattura=fixture-invoice');
+    await new Promise(setImmediate);
+    assert.equal(portal.costoLuceIrenPdfChunk(0,pdfDocument.length),pdfDocument);
+    const request=portal.fetch('/v3/api/downloadpdfbpm?numeroFattura=fixture-invoice');
+    portal.costoLuceIrenExpectPdf('other-invoice');
+    await request;
+    await new Promise(setImmediate);
+    assert.equal(portal.costoLuceIrenPdfSize(),0);
+}
+checkPdfFetch().then(()=>console.log('Download IREN: PDF binario, fattura attesa e risposte tardive verificati.'))
+    .catch(error=>{console.error(error);process.exitCode=1;});
 
 const autoSource = fs.readFileSync(require.resolve('../app/src/main/assets/iren-sync.js'), 'utf8');
 const autoLocation = {pathname: '/login'};
@@ -225,6 +251,9 @@ priorWeek['aria-label']='lunedì 9 novembre 2026';
 priorWeek.disabled=true;
 assert.equal(autoWindow.costoLuceIrenStep('consumption').dailyHistoryComplete,true);
 assert.equal(autoWindow.costoLuceIrenLogin('test@example.invalid', 'fixture-secret'), false);
+const beforeTariff=dailyClicks;
+assert.equal(autoWindow.costoLuceIrenStep('tariff-supply').supply,'test-fixture');
+assert.equal(dailyClicks,beforeTariff);
 autoLocation.pathname = '/area-riservata/spese';
 const moreBills = new NodeFixture('Vedi di più');
 moreBills.click = () => nextPageClicks++;

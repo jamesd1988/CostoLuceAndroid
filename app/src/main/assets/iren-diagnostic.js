@@ -118,12 +118,12 @@
     const nativeOpen = XMLHttpRequest.prototype.open;
     const nativeSend = XMLHttpRequest.prototype.send;
     const observed = new WeakMap();
-    let tariffInvoice = '', tariffDocument = '';
-    window.costoLuceIrenExpectPdf = id => { tariffInvoice = id; tariffDocument = ''; };
+    let tariffInvoice = '', tariffDocument = '', tariffGeneration = 0;
+    window.costoLuceIrenExpectPdf = id => { tariffInvoice = id; tariffDocument = ''; tariffGeneration++; };
     window.costoLuceIrenPdfSize = () => tariffDocument.length;
     window.costoLuceIrenPdfChunk = (offset, length) => tariffDocument.slice(offset, offset + length);
 
-    function observeTariffDownload(request, entry, body) {
+    function tariffDownloadMatch(entry, body) {
         if (!entry || !tariffInvoice) return;
         const {url,method} = entry;
         const post = url.pathname === '/v3/api/downloadpdf' && method === 'POST';
@@ -132,19 +132,76 @@
         let id;
         try { id = post ? JSON.parse(body)?.codFattura : url.searchParams.get('numeroFattura'); }
         catch (_) { return; }
-        if (String(id) !== tariffInvoice) return;
+        if (String(id) === tariffInvoice) return tariffGeneration;
+    }
+
+    function saveTariffPdf(payload, generation) {
+        if (tariffGeneration !== generation) return;
+        let document;
+        if (payload instanceof ArrayBuffer) {
+            const bytes = new Uint8Array(payload);
+            if (bytes.length > 6_000_000 || bytes.length < 5
+                    || String.fromCharCode(...bytes.slice(0,5)) !== '%PDF-') return;
+            let binary = '';
+            for (let offset=0; offset<bytes.length; offset+=16_384)
+                binary += String.fromCharCode(...bytes.subarray(offset,offset+16_384));
+            document = btoa(binary);
+        } else if (payload?.status?.codice === '000') {
+            document = payload.data?.document;
+        }
+        if (typeof document === 'string' && /^JVBERi[0-3]/.test(document) && document.length <= 8_000_000)
+            tariffDocument = document;
+    }
+
+    function observeTariffDownload(request, entry, body) {
+        const generation = tariffDownloadMatch(entry,body);
+        if (generation === undefined) return;
         request.addEventListener('loadend', () => {
-            if (String(id) !== tariffInvoice || request.status < 200 || request.status >= 300) return;
+            if (tariffGeneration !== generation || request.status < 200 || request.status >= 300) return;
             try {
                 const destination = new URL(request.responseURL);
-                if (destination.origin !== origin || destination.pathname !== url.pathname) return;
+                if (destination.origin !== origin || destination.pathname !== entry.url.pathname) return;
+                if (request.responseType === 'blob') {
+                    if (request.response?.size <= 6_000_000)
+                        request.response.arrayBuffer().then(pdf=>saveTariffPdf(pdf,generation)).catch(()=>{});
+                    return;
+                }
+                if (request.responseType === 'arraybuffer') {
+                    saveTariffPdf(request.response,generation);
+                    return;
+                }
                 const response = request.responseType === 'json' ? request.response : JSON.parse(request.responseText);
-                const document = response?.data?.document;
-                if (response?.status?.codice === '000' && typeof document === 'string'
-                        && /^JVBERi[0-3]/.test(document) && document.length <= 8_000_000) tariffDocument = document;
+                saveTariffPdf(response,generation);
             } catch (_) { /* Missing or unusable PDF. */ }
         }, {once:true});
     }
+
+    const nativeFetch = window.fetch;
+    if (typeof nativeFetch === 'function') window.fetch = function(input, options) {
+        const generation = tariffGeneration;
+        let url, method, body;
+        try {
+            url = new URL(input?.url || input, origin);
+            method = String(options?.method || input?.method || 'GET').toUpperCase();
+            if (tariffInvoice && url.origin === origin &&
+                    ['/v3/api/downloadpdf','/v3/api/downloadpdfbpm'].includes(url.pathname)) {
+                body = options?.body ?? (method==='POST' && typeof input?.clone==='function'
+                    ? input.clone().text() : '');
+            }
+        } catch (_) { /* Leave unsupported requests to the browser. */ }
+        const pending = nativeFetch.apply(this, arguments);
+        if (body !== undefined) pending.then(async response => {
+            const destination = new URL(response.url);
+            if (!response.ok || destination.origin !== origin || destination.pathname !== url.pathname
+                    || generation !== tariffGeneration || tariffDownloadMatch({url,method},await body)!==generation) return;
+            const binary = /^(application\/pdf|application\/octet-stream)\b/i.test(response.headers.get('content-type')||'');
+            const limit = binary ? 6_000_000 : 8_100_000;
+            if (Number(response.headers.get('content-length'))>limit) return;
+            const copy = response.clone();
+            saveTariffPdf(binary ? await copy.arrayBuffer() : await copy.json(),generation);
+        }).catch(()=>{});
+        return pending;
+    };
 
     XMLHttpRequest.prototype.open = function (method, url) {
         const result = nativeOpen.apply(this, arguments);
