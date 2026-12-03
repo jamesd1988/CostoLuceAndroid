@@ -94,6 +94,21 @@ assert.strictEqual(byId('rateFields').children.filter(row=>!row.hidden).length,6
 assert.match(byId('invoiceRateSource').textContent,/febbraio 2026/i);
 const invoiceTotal=ctx2.recalc();
 assert(Math.abs(invoiceTotal-(479*(.12+.02+.04)+2*(4+3))*1.1)<1e-8);
+ctx2.loadCustomRates([
+  ...JSON.parse(saved.get('costoluce_rates_v1'))._custom,
+  {id:'custom_pdf_power',name:'Quota misuratore',type:'fixed',value:5.88,power:true},
+  {id:'custom_legacy_power',name:'Rete · qualità quota potenza',type:'fixed',value:.0497}
+]);
+ctx2.setRateFilter('summary');
+assert.strictEqual(byId('rateSummary').hidden,false);
+assert.strictEqual(byId('rateFields').hidden,true);
+assert.strictEqual(byId('rateSummaryVariable').textContent,'0,18');
+assert.strictEqual(byId('rateSummaryFixed').textContent,'7,00');
+assert.strictEqual(byId('rateSummaryPower').textContent,'5,9297');
+assert.strictEqual(saved.get('costoluce_rate_filter_v2'),'summary');
+ctx2.setRateFilter('all');
+assert.strictEqual(byId('rateSummary').hidden,true);
+assert.strictEqual(byId('rateFields').hidden,false);
 vm.runInContext('irenSelected=true; invoiceRateMonth=""',ctx2);
 assert.match(ctx2.window.previewInvoiceTariffs(plan),/fornitura attiva/);
 assert.strictEqual(ctx2.window.previewInvoiceTariffs({...plan,provider:'iren',energy:.14}),'');

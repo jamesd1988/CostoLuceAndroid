@@ -73,6 +73,7 @@ final class InvoiceTariffPlan {
         for (PdfTariffPreview.Row row : entries.values()) {
             if (row == energy || row == excise) continue;
             BigDecimal value = row.price;
+            boolean powerRate = "€/kw".equals(row.unit) || "€/kw/mese".equals(row.unit);
             boolean fixed;
             if ("€/kwh".equals(row.unit)) {
                 fixed = false;
@@ -82,7 +83,7 @@ final class InvoiceTariffPlan {
                     require(row.quantity.compareTo(energy.quantity) == 0,
                             "Ci sono fasce o scaglioni che richiedono un calcolo separato.");
                 }
-            } else if ("€/kw".equals(row.unit) || "€/kw/mese".equals(row.unit)) {
+            } else if (powerRate) {
                 fixed = true;
                 require(row.quantity.signum() > 0 && (power == null || power.compareTo(row.quantity) == 0),
                         "Le righe del mese indicano potenze impegnate diverse.");
@@ -99,8 +100,12 @@ final class InvoiceTariffPlan {
                 fixed = true;
             }
             require(value.compareTo(new BigDecimal("1000")) <= 0, "Prezzo unitario fuori intervallo.");
-            if (value.signum() != 0) rates.put(new JSONObject().put("name", displayName(row))
-                    .put("value", value.doubleValue()).put("type", fixed ? "fixed" : "variable"));
+            if (value.signum() != 0) {
+                JSONObject rate = new JSONObject().put("name", displayName(row))
+                        .put("value", value.doubleValue()).put("type", fixed ? "fixed" : "variable");
+                if (powerRate) rate.put("power", true);
+                rates.put(rate);
+            }
         }
         require(rates.length() <= 30 && energy.price.compareTo(new BigDecimal("1000")) <= 0
                 && excise.price.compareTo(new BigDecimal("1000")) <= 0, "Il profilo supera i limiti del calcolatore.");

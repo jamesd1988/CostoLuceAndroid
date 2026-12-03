@@ -55,6 +55,14 @@ public class InvoiceTariffPlanTest {
         assertEquals(.04, rows.getJSONObject(0).getDouble("value"), .000001);
     }
 
+    @Test public void powerRateKeepsItsCategoryAfterConversionToMonthlyCost() throws Exception {
+        String invoice = TWO_MONTHS.replace("COM.E", "Quota rete").replace("Euro/cliente 4,00 1", "Euro/kW/mese 2,00 2");
+        var row = InvoiceTariffPlan.from(PdfTariffPreview.parse(invoice), "iren").getJSONArray("rows").getJSONObject(0);
+        assertTrue(row.getBoolean("power"));
+        assertEquals("fixed", row.getString("type"));
+        assertEquals(4, row.getDouble("value"), .000001);
+    }
+
     @Test public void mixedProvidersAndRepeatedSameMonthAreRejected() {
         assertThrows(IllegalArgumentException.class, () -> InvoiceTariffPlan.from(PdfTariffPreview.parse(TWO_MONTHS), "enel"));
         String repeated = TWO_MONTHS.replace("COM.E 01/02/2026 - 28/02/2026", "COM.E 01/01/2026 - 31/01/2026");

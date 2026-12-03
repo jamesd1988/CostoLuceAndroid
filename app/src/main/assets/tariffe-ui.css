@@ -14,6 +14,13 @@
 .tariff-rates-heading #addRateButton{width:auto;min-height:44px;margin:0;padding:8px 0 8px 10px;font-size:12px;background:none;border:0;white-space:nowrap;color:#9dcdff;border-radius:8px}
 #page-rates .tariff-filter{margin-bottom:13px;padding:4px;border-radius:26px}
 #page-rates .tariff-filter button{min-height:44px;padding:9px 5px;font-size:12px}
+.rate-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.rate-summary-card{min-width:0;padding:13px 8px;border:1px solid #294b6a;border-radius:14px;background:#0d2948;text-align:center}
+.rate-summary-card h4{margin:0 0 8px;font-size:clamp(11px,3vw,13px);line-height:1.25;color:#c2d6ea}
+.rate-summary-card strong{display:block;color:#f0f7ff;font-size:clamp(13px,3.8vw,20px);line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rate-summary-card small{display:block;margin-top:4px;color:#b5cce3;font-size:11px}
+#rateSummaryNote{margin:8px 2px 0}
+@media(max-width:290px){#page-rates .tariff-filter button{padding-inline:1px;font-size:11px}}
 #page-rates #rateFields{border:1px solid #294b6a;border-radius:18px;background:#0d2948;overflow:hidden}
 #page-rates .rate-card{width:100%;margin:0;min-height:63px;padding:12px 13px;display:flex;align-items:center;gap:10px;text-align:left;background:none;color:#f0f7ff;border:0;border-bottom:1px solid #254563;border-radius:0;box-sizing:border-box}
 #page-rates .rate-card:last-child{border-bottom:0}
