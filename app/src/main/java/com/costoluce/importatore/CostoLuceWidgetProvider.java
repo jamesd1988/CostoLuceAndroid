@@ -109,7 +109,7 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
             if (period.length() > 0) period.append(" + ");
             period.append(names[month.month - 1]).append(' ').append(month.year);
         }
-        double cost = pricing.estimatedCost(result.kwh, months, monthlyTaxable, activeBillingMonths(rows.toString(),months));
+        double cost = pricing.periodCost(result.kwh, months, monthlyTaxable, activeBillingMonths(rows.toString(),months),rows.toString());
         return saveFetchedResult(context, result.kwh, cost, months,
                 period.toString(), rows.toString(), partial);
     }
@@ -198,9 +198,9 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
             try {
                 double lastKwh = Double.parseDouble(p.getString(KEY_KWH, ""));
                 if (Double.isFinite(lastKwh) && lastKwh > 0)
-                    edit.putString(KEY_EUR, Double.toString(pricing.estimatedCost(lastKwh,
+                    edit.putString(KEY_EUR, Double.toString(pricing.periodCost(lastKwh,
                             months, taxableFromMonthly(p.getString(KEY_MONTHLY, null),
-                                    lastKwh, months), activeBillingMonths(p.getString(KEY_MONTHLY,null),months))));
+                                    lastKwh, months), activeBillingMonths(p.getString(KEY_MONTHLY,null),months),p.getString(KEY_MONTHLY,null))));
             } catch (Exception ignored) { }
         }
 
@@ -262,7 +262,7 @@ public final class CostoLuceWidgetProvider extends AppWidgetProvider {
         try {
             WidgetPricing pricing = WidgetPricing.parse(ratesJson, resident);
             double taxable = taxableFromMonthly(monthlyJson, kwh, months);
-            if (Math.abs(pricing.estimatedCost(kwh, months, taxable, activeBillingMonths(monthlyJson,months)) - euro) > 0.025)
+            if (Math.abs(pricing.periodCost(kwh, months, taxable, activeBillingMonths(monthlyJson,months),monthlyJson) - euro) > 0.025)
                 return false;
         } catch (Exception ex) {
             return false;
