@@ -8,7 +8,7 @@ function setBillProjection(enabled){
 }
 function calculateCurrentBillProjection(today,kwhOnly=false){
   if(!kwhOnly&&irenSelected&&!irenPriceReady)return {available:false,reason:'Conferma le tariffe IREN per la proiezione in euro.',code:'rates'};
-  const price=kwhOnly?()=>({total:0,variable:0,fixed:0}):k=>calculateCosts(k,1,byId('resident').checked?taxableMonthly(k):k,1);
+  const price=kwhOnly?()=>({total:0,variable:0,fixed:0}):(k,item)=>calculateCosts(k,1,byId('resident').checked?taxableMonthly(k):k,1,[item]);
   const result=window.BillProjection.calculate({rows:historyRows,period:selectedPeriod(months,today),today,price});
   if(!result.available&&irenSelected){
     const reason=result.code==='recent_days'?'Servono 7 giorni consecutivi con consumi giornalieri pubblicati da IrenYou.':result.reason.replace(/Enel/g,'IREN');
@@ -27,7 +27,8 @@ function renderSummaryProjection(today=new Date()){
   const usesEarlierReadings=usage.available&&new Date(usage.sampleFrom+'T12:00:00')<periodStart;
   const sample=usesEarlierReadings?' · letture dal '+projectionDate(usage.sampleFrom)+' al '+projectionDate(usage.sampleTo):'';
   const base=usage.available?'Proiezione al '+projectionDate(usage.to)+' · media di '+usage.sampleDays+(irenSelected?' giorni pubblicati':' giorni completi')+sample+'.':(irenSelected?'Proiezione consumi non disponibile: ':'Proiezione non disponibile: ')+usage.reason;
-  byId('summaryProjectionHint').textContent=base+(usage.available&&!result.available?' '+result.reason:'');
+  const pendingQuarter=result.available&&Object.values(rateMeta).some(m=>m.enabled&&m.quarters&&result.monthly?.some(r=>!m.quarters[r.year+'-Q'+Math.ceil(r.month/3)]));
+  byId('summaryProjectionHint').textContent=base+(pendingQuarter?' CDispD provvisorio per i mesi senza tariffa trimestrale confermata.':'')+(usage.available&&!result.available?' '+result.reason:'');
   byId('summaryProjection').setAttribute('title',result.available?'Bolletta prevista a fine periodo, canone TV separato.':result.reason);
   return result;
 }
@@ -43,7 +44,7 @@ function projectedMonthlyRows(rows,today,kwhMode){
   const output=rows.map(row=>({...row}));
   const monthlyPrices=new Map();
   if(lastBillProjection.available&&!kwhMode){
-    let cents=0;for(const month of lastBillProjection.monthly){const value=Math.round((monthlyCost(month.kwh)+Number.EPSILON)*100);monthlyPrices.set(month.year*12+month.month,value);cents+=value;}
+    let cents=0;for(const month of lastBillProjection.monthly){const value=Math.round((monthlyCost(month.kwh,month)+Number.EPSILON)*100);monthlyPrices.set(month.year*12+month.month,value);cents+=value;}
     const last=period[period.length-1],key=last.year*12+last.month;
     monthlyPrices.set(key,monthlyPrices.get(key)+Math.round(lastBillProjection.value*100)-cents);
   }
