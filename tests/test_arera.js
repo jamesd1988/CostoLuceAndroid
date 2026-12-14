@@ -40,14 +40,14 @@ vm.createContext(ctx);vm.runInContext(code,ctx);
 
 
 for(const name of ['arera','offer'])vm.runInContext(fs.readFileSync(__dirname+'/../app/src/main/assets/'+name+'.js','utf8'),ctx);
-const sample={transport:.0119,equalization:.00283,asos:.031515,arim:.001638,networkAnnual:23.04,powerAnnual:23.52,qualityPowerAnnual:.1988,oneriAnnual:0};
+const sample={dispatch:.014642,transport:.0119,equalization:.00283,asos:.031515,arim:.001638,networkAnnual:23.04,powerAnnual:23.52,qualityPowerAnnual:.1988,oneriAnnual:0};
 const before=vm.runInContext('JSON.stringify(serializedRates())',ctx),oldDispatch=vm.runInContext('tariffs.dispatch',ctx);
 const data={months:{'2026-08':{resident:sample,nonresident:{...sample,oneriAnnual:95.0916}}},checkedAt:1794528000000,error:''};
 ctx.window.onAreraCatalog(data);assert.equal(vm.runInContext('JSON.stringify(serializedRates())',ctx),before,'Checking must never write rates');
 byId('areraMonth').value='2026-08';byId('areraResident').value='resident';byId('areraPower').value='3';
 vm.runInContext('rateMeta.asos.name="Oneri rinnovabili"',ctx);
 ctx.previewArera();assert.equal(byId('areraPreview').hidden,false);assert.equal(ctx.applyArera(),true);
-assert.equal(vm.runInContext('tariffs.dispatch',ctx),oldDispatch,'Do not import the non-matching dispacciamento');
+assert.equal(vm.runInContext('tariffs.dispatch',ctx),oldDispatch,'Dispacciamento must be selected explicitly');
 assert.equal(vm.runInContext('rateMeta.asos.name',ctx),'Oneri rinnovabili');
 assert(Math.abs(vm.runInContext('tariffs.custom_arera_rete_potenza',ctx)-5.88)<1e-9);
 assert.equal(vm.runInContext('customKeys.length',ctx),3);ctx.previewArera();ctx.applyArera();assert.equal(vm.runInContext('customKeys.length',ctx),3,'Repeated imports must not duplicate fixed rows');
@@ -128,10 +128,27 @@ ctx.openNewRate();byId('rateName').value='Perequazione · Quota potenza';ctx.set
 byId('rateAmount').value='0.0497';assert(ctx.saveRateEditor());
 const ambiguous=vm.runInContext('JSON.stringify(serializedRates())',ctx);
 ctx.previewArera();
+const choices=()=>byId('areraPreviewRows').children.map(row=>row.children[0].children.at(-1).children[0]);
+const choose=(input,checked)=>{input.checked=checked;input.handlers.change();};
+const ambiguousRow=byId('areraPreviewRows').children.find(row=>row.children[1].className==='arera-value-conflict');
+assert.equal(ambiguousRow.children[0].children.at(-1).children[0].disabled,true);
+assert.equal(byId('areraApplyButton').disabled,false,'A conflict must not block other rows');
+for(const input of choices().filter(input=>input.checked))choose(input,false);
 assert.equal(byId('areraApplyButton').disabled,true);
-assert(byId('areraPreviewRows').children.some(row=>row.children[1].className==='arera-value-conflict'));
 assert.equal(ctx.applyArera(),false);
 assert.equal(vm.runInContext('JSON.stringify(serializedRates())',ctx),ambiguous);
+vm.runInContext('rateMeta.dispatch.name="CDispD (Dispacciamento)"',ctx);
+ctx.previewArera();
+for(const input of choices().filter(input=>input.checked))choose(input,false);
+const dispatchRow=byId('areraPreviewRows').children[0];
+assert.equal(dispatchRow.children[0].textContent,'CDispD (Dispacciamento)');
+const dispatchChoice=choices()[0];
+assert.equal(dispatchChoice.checked,false);
+choose(dispatchChoice,true);
+assert.equal(ctx.applyArera(),true);
+assert.equal(vm.runInContext('tariffs.dispatch',ctx),.014642);
+assert.equal(vm.runInContext('rateMeta.dispatch.name',ctx),'CDispD (Dispacciamento)');
+assert.deepEqual(Object.keys(JSON.parse(saved.get('costoluce_arera_import_v1')).values),['dispatch']);
 ctx.resetRates();ctx.window.onAreraCatalog(data);
 byId('areraMonth').value='2026-08';byId('areraResident').value='resident';byId('areraPower').value='3';
 vm.runInContext(`
