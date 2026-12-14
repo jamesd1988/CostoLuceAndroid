@@ -20,7 +20,7 @@ final class MonthlyChart {
         if(kwh(context))return kwh;
         try {
             CostoLuceWidgetProvider.WidgetConfiguration c=CostoLuceWidgetProvider.readConfiguration(context);
-            return c==null?Double.NaN:WidgetPricing.parse(c.ratesJson,c.resident).estimatedCost(kwh,1);
+            return c==null?Double.NaN:WidgetPricing.parse(c.ratesJson,c.resident).monthlyCost(kwh,r.optInt("year"),r.optInt("month"));
         } catch(Exception e) { return Double.NaN; }
     }
     static String description(Context c, JSONArray rows) {
