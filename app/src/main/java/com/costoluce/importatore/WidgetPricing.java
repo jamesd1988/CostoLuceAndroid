@@ -56,7 +56,41 @@ final class WidgetPricing {
                 custom.add(new ExtraRate(value,"fixed".equals(type)));
             }
         }
-        return new WidgetPricing(values,fixed,enabled,custom,resident);
+        WidgetPricing result=new WidgetPricing(values,fixed,enabled,custom,resident);
+        if(enabled[2]&&!fixed[2]&&meta!=null)result.readSchedule(meta.optJSONObject("dispatch"),values[2]);
+        org.json.JSONArray extras=rates.optJSONArray("_custom");
+        if(extras!=null)for(int i=0;i<extras.length();i++){
+            JSONObject row=extras.getJSONObject(i);
+            if("variable".equals(row.optString("type"))&&"dispatch".equals(row.optString("areraCode")))result.readSchedule(row,row.getDouble("value"));
+        }
+        return result;
+    }
+    private final java.util.Map<String,Double> adjustments=new java.util.HashMap<>();
+    private void readSchedule(JSONObject row,double defaultRate){
+        JSONObject quarters=row==null?null:row.optJSONObject("quarters");
+        if(quarters==null)return;
+        java.util.Iterator<String> keys=quarters.keys();
+        while(keys.hasNext()){
+            String key=keys.next();double rate=quarters.optDouble(key);
+            if(key.matches("20[0-9]{2}-Q[1-4]")&&rate>0&&rate<1)
+                adjustments.put(key,(rate-defaultRate)*(1+(enabled[9]?values[9]:0)/100));
+        }
+    }
+    private double adjustment(double kwh,int year,int month){
+        return adjustments.isEmpty()?0:kwh*adjustments.getOrDefault(year+"-Q"+((month+2)/3),0d);
+    }
+    double monthlyCost(double kwh,int year,int month){
+        return estimatedCost(kwh,1)+adjustment(kwh,year,month);
+    }
+    double periodCost(double kwh,int months,double tax,int active,String monthly)throws JSONException{
+        double result=estimatedCost(kwh,months,tax,active);
+        if(adjustments.isEmpty()||monthly==null||monthly.isEmpty())return result;
+        org.json.JSONArray rows=new org.json.JSONArray(monthly);
+        for(int i=0;i<rows.length();i++){
+            JSONObject r=rows.getJSONObject(i);
+            result+=adjustment(r.getDouble("kwh"),r.getInt("year"),r.getInt("month"));
+        }
+        return result;
     }
     static double taxableMonthly(double kwh) {
         if(kwh<=150)return 0;if(kwh<=220)return kwh-150;if(kwh<=370)return 2*kwh-370;return kwh;
