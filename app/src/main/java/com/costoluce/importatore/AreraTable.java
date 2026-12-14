@@ -55,6 +55,8 @@ final class AreraTable {
             JSONObject profiles=new JSONObject();
             for(int offset:new int[]{0,10}){
                 int r=14+offset;JSONObject p=new JSONObject();
+                // Keep network rates available if a workbook does not publish this component.
+                if("dispacciamento".equalsIgnoreCase(cells.get("C"+(r-2))))p.put("dispatch",number(cells,"C"+r));
                 p.put("transport",number(cells,"F"+r));p.put("equalization",number(cells,"G"+r)+number(cells,"H"+r));
                 p.put("asos",number(cells,"J"+r));p.put("arim",number(cells,"K"+r));
                 p.put("networkAnnual",number(cells,"D"+(r+1)));p.put("powerAnnual",number(cells,"E"+(r+2)));
