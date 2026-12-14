@@ -10,6 +10,20 @@ function dispatchQuarter(period,shift=0){
       Math.abs((q.base*1.1+q.capacity)-q.rate)>.000000501)return null;
   return {...q,key};
 }
+function irenDispatch(period){
+  const [year,month]=period.split('-').map(Number);
+  const rates={};
+  // Cover the reference quarter and any adjacent months of a two/three-month bill.
+  for(let offset=-2;offset<=2;offset++){
+    const date=new Date(year,month-1+offset,1),y=date.getFullYear(),m=date.getMonth()+1;
+    const key=y+'-'+String(m).padStart(2,'0'),table=dispatchCatalog[dispatchKey(y,m)],row=table?.monthly?.[key];
+    if(row&&[table.base,row.capacity,row.rate].every(v=>Number.isFinite(v)&&v>0&&v<1)&&
+       Math.abs((table.base+row.capacity)*1.1-row.rate)<.000000006)rates[key]=row.rate;
+  }
+  if(!rates[period])return null;
+  const table=dispatchCatalog[dispatchKey(year,month)];
+  return {key:period,base:table.base,capacity:table.monthly[period].capacity,rate:rates[period],rates};
+}
 try{areraImport=JSON.parse(localStorage.getItem('costoluce_arera_import_v1')||'null')}catch(e){}
 function areraMonthLabel(key){const [year,month]=key.split('-').map(Number);return italianMonth(year,month)}
 function areraStatus(){
@@ -38,6 +52,7 @@ window.onAreraCatalog=function(payload,checked=false){
   const today=new Date();
   const current=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0');
   const keys=Object.keys(areraCatalog).filter(key=>/^\d{4}-(0[1-9]|1[0-2])$/.test(key)&&key<=current).sort().reverse();
+  if(irenSelected&&!keys.includes(current)&&irenDispatch(current))keys.unshift(current);
   if(!irenSelected&&!keys.includes(current)&&dispatchQuarter(current)&&(!keys.length||!dispatchQuarter(keys[0])||dispatchQuarter(keys[0]).key!==dispatchQuarter(current).key))keys.unshift(current);
   for(const key of keys){
     const option=document.createElement('option');
@@ -53,7 +68,7 @@ window.onAreraCatalog=function(payload,checked=false){
   areraDraft=null;
   byId('areraPreview').hidden=true;
   areraStatus();
-  if(showComparison&&(!payload.error||(!irenSelected&&!areraCatalog[select.value]&&dispatchQuarter(select.value)))&&keys.length&&(window.tariffActivePanel==='arera'||typeof openTariffPanel!=='function'))previewArera();
+  if(showComparison&&(!payload.error||(!areraCatalog[select.value]&&(irenSelected?irenDispatch(select.value):dispatchQuarter(select.value))))&&keys.length&&(window.tariffActivePanel==='arera'||typeof openTariffPanel!=='function'))previewArera();
 };
 function checkAreraCatalog(){
   if(areraCheckPending)return;
@@ -131,9 +146,9 @@ function areraPlan(){
   if(!/^\d+(?:[.,]\d+)?$/.test(raw))throw Error('Inserisci la potenza impegnata riportata nella bolletta.');
   const power=Number(raw.replace(',','.'));if(!Number.isFinite(power)||power<0.5||power>36)throw Error('La potenza deve essere tra 0,5 e 36 kW.');
   const profile=(areraCatalog[period]||{})[resident?'resident':'nonresident'];
-  const quarter=irenSelected?null:dispatchQuarter(period);
-  const following=quarter?dispatchQuarter(period,3):null;
-  if(!profile&&quarter)return {period,resident,power,provider:'enel',quarter,following,onlyDispatch:true,
+  const quarter=irenSelected?irenDispatch(period):dispatchQuarter(period);
+  const following=quarter&&!irenSelected?dispatchQuarter(period,3):null;
+  if(!profile&&quarter)return {period,resident,power,provider:irenSelected?'iren':'enel',quarter,following,onlyDispatch:true,
     rows:[areraRateMatch('dispatch','CDispD (Dispacciamento)','variable',quarter.rate)]};
   if(!profile)throw Error('Tariffe del mese non disponibili. Nessun valore è stato sostituito.');
   for(const key of ['transport','equalization','asos','arim','networkAnnual','powerAnnual','qualityPowerAnnual','oneriAnnual'])if(typeof profile[key]!=='number'||!Number.isFinite(profile[key])||profile[key]<0||profile[key]>1000)throw Error('Tabella ARERA incompleta. Nessuna tariffa modificata.');
@@ -146,7 +161,7 @@ function areraPlan(){
     ['custom_arera_oneri_fissi','Oneri · quota fissa','fixed',profile.oneriAnnual/12]
   ];
   if(quarter)rows.unshift(['dispatch','CDispD (Dispacciamento)','variable',quarter.rate]);
-  else if((irenSelected||!Object.values(rateMeta).some(m=>m.enabled&&m.quarters))&&Number.isFinite(profile.dispatch)&&profile.dispatch>=0&&profile.dispatch<=1000)
+  else if(!Object.values(rateMeta).some(m=>m.enabled&&m.quarters)&&Number.isFinite(profile.dispatch)&&profile.dispatch>=0&&profile.dispatch<=1000)
     rows.unshift(['dispatch','Dispacciamento ARERA','variable',profile.dispatch]);
   return {period,resident,power,quarter,following,provider:irenSelected?'iren':'enel',
     rows:rows.map(row=>areraRateMatch(...row)).filter(row=>row.code==='dispatch'||row.value>0||row.current||row.conflict)};
@@ -181,8 +196,10 @@ function updateAreraSelection(){
   byId('areraApplyButton').disabled=!rows.length||!canFit;
   const fixedCharges=rows.find(row=>row.code==='custom_arera_oneri_fissi');
   const notices=[];
+  if(areraDraft.quarter?.rates&&areraSelection.has('dispatch'))notices.push('Il CDispD si applica ai soli mesi indicati. Per i mesi successivi senza dati la stima usa il prezzo del mese selezionato.');
   if(areraDraft.following&&areraSelection.has('dispatch'))notices.push('Confermi il CDispD per entrambi i trimestri indicati.');
   if(areraDraft.onlyDispatch)notices.push('Tabella mensile non disponibile. Rete e oneri restano invariati.');
+  if(areraDraft.provider==='iren'&&!areraDraft.quarter)notices.push('CDispD mensile Pronto Fissa Luce non disponibile. Verifica gli eventuali valori di riferimento.');
   if(areraDraft.provider==='enel'&&!areraDraft.quarter)notices.push(areraDraft.rows.some(r=>r.code==='dispatch')?
     'CDispD trimestrale non disponibile. Il riferimento mensile ARERA può differire dalla tua offerta.':
     'CDispD trimestrale non disponibile. Manteniamo i valori confermati.');
@@ -216,7 +233,8 @@ function previewArera(){
       if(code==='dispatch'){
         const note=document.createElement('small');
         const {quarter:q,following}=areraDraft;
-        note.textContent=q?'Formula Enel E-Light · '+q.key+' · Terna '+areraNumber.format(q.base)+' × 1,10 + capacità '+areraNumber.format(q.capacity)+' €/kWh. '+
+        note.textContent=q?.rates?'IREN Pronto Fissa Luce · ('+areraNumber.format(q.base)+' Terna + '+areraNumber.format(q.capacity)+' capacità mensile) × 1,10. Seleziona solo se la tua offerta usa questa formula.':
+          q?'Formula Enel E-Light · '+q.key+' · Terna '+areraNumber.format(q.base)+' × 1,10 + capacità '+areraNumber.format(q.capacity)+' €/kWh. '+
           (following?'Include anche '+following.key+' a '+areraNumber.format(following.rate)+' €/kWh.':'Trimestre successivo non disponibile. La stima manterrà questo valore.')+
           ' Seleziona solo per offerte con questa formula.':'Il CDispD in bolletta può includere anche il mercato della capacità.';
         title.appendChild(note);
@@ -241,6 +259,19 @@ function previewArera(){
       row.appendChild(title);
       row.appendChild(areraComparisonCell(value,type,conflict?'conflict':matches?'same':code==='dispatch'&&!areraDraft.quarter?'reference':current?'different':'new'));
       const saved=areraComparisonCell(savedValue,type);
+      if(dispatch?.rates){
+        const proposed=row.children[1];
+        for(const [month,rate] of Object.entries(dispatch.rates)){
+          if(month===dispatch.key)continue;
+          const label=areraMonthLabel(month)+' · ';
+          const extra=document.createElement('small'),prior=document.createElement('small');
+          extra.textContent=label+areraNumber.format(rate);
+          prior.textContent=label+(schedule?.[month]?areraNumber.format(schedule[month]):'Da confermare');
+          proposed.appendChild(extra);
+          saved.appendChild(prior);
+        }
+        caption.textContent='Tutti i mesi';
+      }
       if(dispatch&&areraDraft.following){
         const note=document.createElement('small'),next=areraDraft.following;
         note.textContent=next.key+' · '+(schedule?.[next.key]?areraNumber.format(schedule[next.key])+' €/kWh':'Da confermare');
@@ -298,8 +329,9 @@ function applyArera(){
       delete rateMeta[key].quarters;
       if(plan.quarter){
         const schedule={...meta?.quarters,[plan.quarter.key]:value};
+        if(plan.quarter.rates)Object.assign(schedule,plan.quarter.rates);
         if(plan.following)schedule[plan.following.key]=plan.following.rate;
-        rateMeta[key].quarters=schedule;
+        rateMeta[key].quarters=cleanQuarters(schedule);
       }
     }
     if(key.startsWith('custom_'))rateMeta[key].areraCode=code;
