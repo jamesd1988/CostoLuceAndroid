@@ -66,7 +66,7 @@
         }
         if(row&&row.available&&(!Number.isFinite(row.kwh)||row.kwh<0||Math.abs(row.kwh-actual)>(row.source==='iren'&&!row.dailyOnly ? .51 : .02)))return unavailable('Totale mensile e dettaglio giornaliero non coincidono. Aggiorna Enel.');
       }
-      const parts=price(projected);
+      const parts=price(projected,item);
       if(!parts||!['total','variable','fixed'].every(key=>Number.isFinite(parts[key])&&parts[key]>=0))return unavailable('Verifica le tariffe per calcolare la proiezione.');
       kwh+=projected;observed+=actual;remainingDays+=estimatedDays;value+=parts.total;variable+=parts.variable;fixed+=parts.fixed;
       output.push({...item,kwh:projected,observedKwh:actual,estimatedDays});
