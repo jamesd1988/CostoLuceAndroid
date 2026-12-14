@@ -243,6 +243,7 @@
       const entry=raw[key];if(!entry||typeof entry!=='object')continue;
       if(key!=='energy'&&typeof entry.name==='string'&&entry.name.trim().length>0&&entry.name.trim().length<=60&&!/[\u0000-\u001f\u007f]/.test(entry.name))next[key].name=entry.name.trim();
       if(!percentageKeys.includes(key)&&['fixed','variable'].includes(entry.type))next[key].type=entry.type;
+      if(key==='dispatch'&&entry.quarters)next[key].quarters=cleanQuarters(entry.quarters);
       if(key!=='energy'&&typeof entry.enabled==='boolean')next[key].enabled=entry.enabled;
     }rateMeta=next;
   }
@@ -251,11 +252,11 @@
   function loadCustomRates(raw){
     for(const key of customKeys){delete tariffs[key];delete rateMeta[key]}customKeys=[];
     if(!Array.isArray(raw))return;const ids=new Set();
-    for(const row of raw.slice(0,MAX_CUSTOM_RATES)){if(!validCustomRate(row)||ids.has(row.id))continue;ids.add(row.id);customKeys.push(row.id);tariffs[row.id]=row.value;rateMeta[row.id]={name:row.name.trim(),type:row.type,enabled:true,power:row.power===true,areraCode:typeof row.areraCode==="string"?row.areraCode:undefined}}
+    for(const row of raw.slice(0,MAX_CUSTOM_RATES)){if(!validCustomRate(row)||ids.has(row.id))continue;ids.add(row.id);customKeys.push(row.id);tariffs[row.id]=row.value;rateMeta[row.id]={name:row.name.trim(),type:row.type,enabled:true,power:row.power===true,...(row.quarters?{quarters:cleanQuarters(row.quarters)}:{}),areraCode:typeof row.areraCode==="string"?row.areraCode:undefined}}
   }
   function focusElement(element){if(element&&typeof element.focus==='function')element.focus();}
   function rateEnabled(key){return key==='energy'||(rateMeta[key]||{}).enabled!==false}
-  let invoiceRateMonth=''; function serializedRates(){const rates={_invoiceMonth:invoiceRateMonth,_resident:byId('resident').checked},meta={};for(const key of Object.keys(initial)){rates[key]=tariffs[key];meta[key]={...rateMeta[key]}}rates._meta=meta;rates._custom=customKeys.map(key=>({id:key,name:rateMeta[key].name,type:rateMeta[key].type,value:tariffs[key],...(rateMeta[key].power?{power:true}:{}),areraCode:rateMeta[key].areraCode}));return rates}
+  let invoiceRateMonth=''; function serializedRates(){const rates={_invoiceMonth:invoiceRateMonth,_resident:byId('resident').checked},meta={};for(const key of Object.keys(initial)){rates[key]=tariffs[key];meta[key]={...rateMeta[key]}}rates._meta=meta;rates._custom=customKeys.map(key=>({id:key,name:rateMeta[key].name,type:rateMeta[key].type,value:tariffs[key],...(rateMeta[key].power?{power:true}:{}),quarters:rateMeta[key].quarters,areraCode:rateMeta[key].areraCode}));return rates}
   function saveRateUndo(){try{if(rateUndo)localStorage.setItem('costoluce_rate_undo_v3',JSON.stringify(rateUndo));else typeof localStorage.removeItem==='function'&&localStorage.removeItem('costoluce_rate_undo_v3')}catch(e){}}
 
   let historyRows=[],issuedInvoices=[];
@@ -291,7 +292,10 @@
     if(typeof window.scrollTo==='function')window.scrollTo(0,0);
   }
   function chartScale(max){if(max<=0)return 1;const base=Math.pow(10,Math.floor(Math.log10(max/4)));const step=[1,2,5,10].find(n=>n*base>=max/4)*base;return step*4}
-  function monthlyCost(k){return calculateCosts(k,1,byId('resident').checked?taxableMonthly(k):k,1).total}
+  function cleanQuarters(raw){
+    return Object.fromEntries(Object.entries(raw||{}).filter(([key,v])=>/^20[0-9]{2}-Q[1-4]$/.test(key)&&Number.isFinite(v)&&v>0&&v<1).sort().slice(-16));
+  }
+  function monthlyCost(k,row){return calculateCosts(k,1,byId('resident').checked?taxableMonthly(k):k,1,[row]).total}
   function setChartMode(mode){
     if(!['bill','kwh','eur'].includes(mode))return;chartMode=mode;
     try{localStorage.setItem('costoluce_chart_mode_v1',mode)}catch(e){}
@@ -335,7 +339,7 @@
         active++;const row=historyRows.find(r=>r.year===d.getFullYear()&&r.month===d.getMonth()+1);
         if(!row||!row.available||!Number.isFinite(row.kwh)||row.kwh<0){available=false;partial=true;continue}
         kwh+=row.kwh;
-        if(estimate&&(!irenSelected||irenPriceReady)){const parts=calculateCosts(row.kwh,1,byId('resident').checked?taxableMonthly(row.kwh):row.kwh);amount+=parts.total;variable+=parts.variable;fixed+=parts.fixed;}
+        if(estimate&&(!irenSelected||irenPriceReady)){const parts=calculateCosts(row.kwh,1,byId('resident').checked?taxableMonthly(row.kwh):row.kwh,1,[row]);amount+=parts.total;variable+=parts.variable;fixed+=parts.fixed;}
         partial=partial||index===current||!hasCompleteMonth(row);
       }
       const short=d=>italianMonth(d.getFullYear(),d.getMonth()+1).slice(0,3);
@@ -399,15 +403,15 @@
     }
     return archive.map(row=>{
       const key=row.year*12+row.month;
-      if(key>=boundary)return {...row,available:row.available&&canEstimate,value:row.available&&canEstimate?monthlyCost(row.kwh):0,status:'forecast'};
+      if(key>=boundary)return {...row,available:row.available&&canEstimate,value:row.available&&canEstimate?monthlyCost(row.kwh,row):0,status:'forecast'};
       const part=conflicts.has(key)?null:attributed.get(key);
       if(part)return {...row,...part};
       if(irenSelected){
         const measuredMonth=row.available&&!row.dailyOnly&&Number.isFinite(row.kwh)&&row.kwh>=0;
-        if(canEstimate&&measuredMonth)return {...row,value:monthlyCost(row.kwh),status:'historical-estimate'};
+        if(canEstimate&&measuredMonth)return {...row,value:monthlyCost(row.kwh,row),status:'historical-estimate'};
         return {...row,available:false,value:0,status:'missing'};
       }
-      if(key>=boundary-months&&!covered.has(key)&&row.available&&Number.isFinite(row.kwh)&&row.kwh>=0)return {...row,value:monthlyCost(row.kwh),status:'pending',partial:!previousCycleComplete};
+      if(key>=boundary-months&&!covered.has(key)&&row.available&&Number.isFinite(row.kwh)&&row.kwh>=0)return {...row,value:monthlyCost(row.kwh,row),status:'pending',partial:!previousCycleComplete};
       return {...row,available:false,value:0,status:'missing'};
     });
   }
@@ -670,9 +674,16 @@
     }else if(item.kind!=='default'||!Object.prototype.hasOwnProperty.call(initial,item.key)||percentageKeys.includes(item.key)&&item.value>100)return false;
     const key=item.key;tariffs[key]=item.value;rateMeta[key]={name:item.meta.name.trim(),type:percentageKeys.includes(key)?'percent':item.meta.type==='fixed'?'fixed':'variable',enabled:true,power:item.meta.power===true,areraCode:item.meta.areraCode};rateUndo=null;saveRateUndo();save();fillRates();recalc();byId('rateStatus').textContent='Voce ripristinata.';return true;
   }
-  function calculateCosts(kwh,count,taxKwh,activeMonths=count){
+  function calculateCosts(kwh,count,taxKwh,activeMonths=count,usage=[]){
     const t=tariffs,items=[];let variable=0,fixed=0;
-    const add=(key,base)=>{if(!rateEnabled(key))return 0;const mode=rateMeta[key].type;const amount=t[key]*(mode==='fixed'?activeMonths:base);items.push([rateMeta[key].name,amount,decimal(t[key],key==='energy'?4:6)+' '+rateUnit(key)+(mode==='fixed'?' × '+activeMonths+' mesi':'')]);if(mode==='fixed')fixed+=amount;else variable+=amount;return amount};
+    const add=(key,base)=>{if(!rateEnabled(key))return 0;const mode=rateMeta[key].type;let rate=t[key];
+      const schedule=rateMeta[key].quarters;
+      if(schedule&&mode==='variable'&&base>0&&usage?.length){
+        const split=usage.length===1?[{...usage[0],kwh:base}]:usage;
+        if(Math.abs(split.reduce((s,r)=>s+r.kwh,0)-base)<.02)
+          rate+=split.reduce((s,r)=>s+r.kwh*((schedule[r.year+'-Q'+Math.ceil(r.month/3)]??t[key])-t[key]),0)/base;
+      }
+      const amount=rate*(mode==='fixed'?activeMonths:base);items.push([rateMeta[key].name,amount,decimal(rate,key==='energy'?4:6)+' '+rateUnit(key)+(mode==='fixed'?' × '+activeMonths+' mesi':'')]);if(mode==='fixed')fixed+=amount;else variable+=amount;return amount};
     const energy=add('energy',kwh);if(rateEnabled('losses')){const losses=energy*t.losses/100;items.push([rateMeta.losses.name,losses,decimal(t.losses,1)+'% del costo Energia']);if(rateMeta.energy.type==='fixed')fixed+=losses;else variable+=losses;}
     for(const key of ['dispatch','balancing','transport','equalization','asos','arim',...customKeys])add(key,kwh);
     add('excise',taxKwh);const vatRate=rateEnabled('vat')?t.vat:0,vat=(variable+fixed)*vatRate/100;if(rateEnabled('vat'))items.push([rateMeta.vat.name,vat,decimal(t.vat,1)+'% dell’imponibile']);
@@ -706,7 +717,7 @@
          : months*taxableMonthly(kwh/months))
       : kwh;
     const activeMonths=irenSelected?selectedPeriod(months).filter(m=>new Date(m.year,m.month-1,1)<=new Date()).length:monthlyMeasured?lastEnelMonthly.filter(m=>!m.future).length:months;
-    const calculated=calculateCosts(kwh,months,taxKwh,activeMonths);const items=calculated.items,total=calculated.total;
+    const calculated=calculateCosts(kwh,months,taxKwh,activeMonths,monthlyMeasured?lastEnelMonthly:[]);const items=calculated.items,total=calculated.total;
     lastCalculatedCost=total;
     byId('total').textContent=String(byId('kwh').value).trim()===''||irenSelected&&!irenPriceReady?'—':euro(total);
     byId('summaryOther').textContent=String(byId('kwh').value).trim()===''?'—':decimal(kwh,1)+' kWh';
