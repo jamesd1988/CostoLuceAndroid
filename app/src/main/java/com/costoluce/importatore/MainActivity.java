@@ -43,7 +43,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService background = Executors.newSingleThreadExecutor();
     private boolean enelBusy = false;
     private boolean tariffFetchBusy;
-    private boolean areraBusy = false;
+    private boolean areraBusy = false, areraRequested = false;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private int enelRequestId = 0;
     private android.window.OnBackInvokedCallback backCallback;
@@ -482,11 +482,13 @@ public final class MainActivity extends Activity {
     }
 
     private void checkArera(boolean force) {
-        if(areraBusy||(!force&&!AreraRepository.due(this)))return;
+        if(areraBusy){areraRequested|=force;return;}
+        if(!force&&!AreraRepository.due(this))return;
+        areraRequested=force;
         areraBusy=true;
         background.execute(()->{
             JSONObject result=AreraRepository.refresh(this);
-            uiHandler.post(()->{areraBusy=false;deliverArera(result,true);});
+            uiHandler.post(()->{areraBusy=false;deliverArera(result,areraRequested);areraRequested=false;});
         });
     }
 
