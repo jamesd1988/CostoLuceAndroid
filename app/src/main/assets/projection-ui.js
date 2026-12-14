@@ -27,8 +27,8 @@ function renderSummaryProjection(today=new Date()){
   const usesEarlierReadings=usage.available&&new Date(usage.sampleFrom+'T12:00:00')<periodStart;
   const sample=usesEarlierReadings?' · letture dal '+projectionDate(usage.sampleFrom)+' al '+projectionDate(usage.sampleTo):'';
   const base=usage.available?'Proiezione al '+projectionDate(usage.to)+' · media di '+usage.sampleDays+(irenSelected?' giorni pubblicati':' giorni completi')+sample+'.':(irenSelected?'Proiezione consumi non disponibile: ':'Proiezione non disponibile: ')+usage.reason;
-  const pendingQuarter=result.available&&Object.values(rateMeta).some(m=>m.enabled&&m.quarters&&result.monthly?.some(r=>!m.quarters[r.year+'-Q'+Math.ceil(r.month/3)]));
-  byId('summaryProjectionHint').textContent=base+(pendingQuarter?' CDispD provvisorio per i mesi senza tariffa trimestrale confermata.':'')+(usage.available&&!result.available?' '+result.reason:'');
+  const pendingQuarter=result.available&&Object.values(rateMeta).some(m=>m.enabled&&m.quarters&&result.monthly?.some(r=>!m.quarters[irenSelected?r.year+'-'+String(r.month).padStart(2,'0'):r.year+'-Q'+Math.ceil(r.month/3)]));
+  byId('summaryProjectionHint').textContent=base+(pendingQuarter?' CDispD provvisorio per i mesi senza tariffa confermata.':'')+(usage.available&&!result.available?' '+result.reason:'');
   byId('summaryProjection').setAttribute('title',result.available?'Bolletta prevista a fine periodo, canone TV separato.':result.reason);
   return result;
 }
