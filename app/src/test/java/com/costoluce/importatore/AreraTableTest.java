@@ -34,7 +34,10 @@ public class AreraTableTest {
         double network=0,asos=0,arim=0;
         for(int k:new int[]{178,160}){network+=round(k*aug.getDouble("transport"))+round(k*aug.getDouble("equalization"))+1.92+5.88+.05;asos+=round(k*aug.getDouble("asos"));arim+=round(k*aug.getDouble("arim"));}
         assertEquals(20.67,network,1e-8);assertEquals(10.65,asos,1e-8);assertEquals(.55,arim,1e-8);
-        assertFalse(aug.has("dispatch"));assertFalse(aug.has("balancing"));
+        assertEquals(.018468,aug.getDouble("dispatch"),1e-12);
+        assertEquals(.015068,sep.getDouble("dispatch"),1e-12);
+        assertEquals(.015068,months.getJSONObject("2026-09").getJSONObject("nonresident").getDouble("dispatch"),1e-12);
+        assertFalse(aug.has("balancing"));
     }
     private double round(double v){return Math.round(v*100)/100.0;}
     @Test(expected=IOException.class) public void changedUnitFailsClosed()throws Exception{AreraTable.parse(changed("Quota fissa (euro/anno)","Quota fissa (euro/mese)"),2026);}
