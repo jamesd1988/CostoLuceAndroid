@@ -48,7 +48,8 @@ final class AreraRepository {
             for(int offset:new int[]{0,3,-3}){
                 java.time.YearMonth month=now.plusMonths(offset);
                 String key=DispatchQuarter.key(month);
-                if(saved.has(key)||offset==3&&now.getMonthValue()%3!=0)continue;
+                JSONObject cached=saved.optJSONObject(key);
+                if(cached!=null&&cached.has("monthly")||offset==3&&now.getMonthValue()%3!=0)continue;
                 try{
                     if(list==null)list=page("https://www.arera.it/atti-e-provvedimenti?keyword=Cpstgd");
                     String pdf=DispatchQuarter.document(page(DispatchQuarter.act(list,month)));
