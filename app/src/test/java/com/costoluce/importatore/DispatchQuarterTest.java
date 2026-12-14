@@ -18,6 +18,20 @@ public class DispatchQuarterTest {
     @Test(expected=IllegalArgumentException.class) public void ambiguousCapacity()throws Exception{
         DispatchQuarter.parse(YearMonth.of(2026,10),T,A+" "+A);
     }
+    @Test public void irenUsesMonthlyCapacityWithLossesOnce()throws Exception{
+        String table="Il valore del corrispettivo capacità di cui ai commi 34.8, 41.9 e 48.9 è pari a: "+
+            "a) 0,3423 c€/kWh per il mese di ottobre 2026; b) 0,3423 c€/kWh per il mese di novembre 2026; "+
+            "c) 0,9243 c€/kWh per il mese di dicembre 2026. I predetti valori non comprendono le perdite";
+        YearMonth m=YearMonth.of(2026,12);
+        JSONObject q=DispatchQuarter.parse(m,T,A+" "+table);
+        JSONObject rates=q.getJSONObject("monthly");
+        assertEquals(.0146421,rates.getJSONObject("2026-10").getDouble("rate"),1e-10);
+        assertEquals(.0146421,rates.getJSONObject("2026-11").getDouble("rate"),1e-10);
+        assertEquals(.0210441,rates.getJSONObject("2026-12").getDouble("rate"),1e-10);
+        assertEquals(.017070,q.getDouble("rate"),1e-10);
+        assertEquals(0,DispatchQuarter.parse(m,T,A+" "+table.replace("dicembre","gennaio")).getJSONObject("monthly").length());
+        assertEquals(0,DispatchQuarter.parse(m,T,A+" "+table.replace("non comprendono","comprendono")).getJSONObject("monthly").length());
+    }
     @Test public void widgetAcrossYears()throws Exception{
         JSONObject rates=new JSONObject();
         for(String k:"energy losses balancing transport equalization asos arim excise".split(" "))rates.put(k,0);
