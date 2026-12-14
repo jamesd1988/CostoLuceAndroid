@@ -18,7 +18,7 @@ final class BillHistory {
                 for(int i=0;i<archive.length();i++){JSONObject r=archive.optJSONObject(i);if(r!=null&&r.optInt("year")==index/12&&r.optInt("month")==index%12+1){measured=r;break;}}
                 if(measured==null||!measured.optBoolean("available")||!Double.isFinite(measured.optDouble("kwh"))||measured.optDouble("kwh")<0){available=false;continue;}
                 double usage=measured.optDouble("kwh");kwh+=usage;
-                if(pricing!=null&&group==0)total+=pricing.estimatedCost(usage,1); // Monthly excise, one fixed fee per begun month.
+                if(pricing!=null&&group==0)total+=pricing.monthlyCost(usage,index/12,index%12+1); // Monthly excise, one fixed fee per begun month.
                 partial|=measured.optBoolean("partial")||index==current;
             }
             JSONObject row=new JSONObject();row.put("year",start/12);row.put("month",start%12+1);row.put("endYear",end/12);row.put("endMonth",end%12+1);
