@@ -125,7 +125,7 @@ function closeTopTariffDialog(){
 
   const header=arera.querySelector('.tariff-panel-header'),profile=arera.querySelector('.arera-profile'),monthLabel=arera.querySelector('label[for="areraMonth"]'),month=byId('areraMonth'),verify=byId('areraPreviewButton'),message=byId('areraMessage');
   const originalInfo=Array.from(arera.children).filter(el=>el.tagName==='P'&&el!==message);
-  const form=document.createElement('div');const introduction=document.createElement('p');introduction.textContent='Confronta le quote di rete, gli oneri e il dispacciamento ARERA.';form.appendChild(introduction);form.appendChild(profile);form.appendChild(monthLabel);form.appendChild(month);
+  const form=document.createElement('div');const introduction=document.createElement('p');introduction.textContent='Confronta rete, oneri e dispacciamento. Per Enel E-Light controlliamo anche i valori trimestrali Terna e ARERA.';form.appendChild(introduction);form.appendChild(profile);form.appendChild(monthLabel);form.appendChild(month);
   form.appendChild(verify);form.appendChild(message);
   const info=document.createElement('details');const infoTitle=document.createElement('summary');infoTitle.textContent='Aggiornamenti, fonte e voci importate';info.appendChild(infoTitle);originalInfo.forEach(el=>info.appendChild(el));form.appendChild(info);
   while(arera.firstChild)arera.removeChild(arera.firstChild);arera.appendChild(header);arera.appendChild(form);
