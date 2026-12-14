@@ -14,7 +14,7 @@ function consumptionDetailModel(today=new Date()){
         .sort((a,b)=>(b.year*12+b.month)-(a.year*12+a.month))[0];
       if(latest){
         const tax=byId('resident').checked?taxableMonthly(latest.kwh):latest.kwh;
-        const parts=calculateCosts(latest.kwh,1,tax);
+        const parts=calculateCosts(latest.kwh,1,tax,1,[latest]);
         return {available:true,projected,kwh:latest.kwh,tax,parts,value:parts.total,
           scope:'Ultimo mese disponibile · '+italianMonth(latest.year,latest.month),
           hint:'Il periodo in corso è ancora senza letture. Stima del mese indicato con le tariffe IREN confermate.'};
@@ -25,7 +25,7 @@ function consumptionDetailModel(today=new Date()){
   const kwh=safeNumber(byId('kwh').value),measured=lastEnelImport&&lastEnelMonthly.length===months&&Math.abs(lastEnelMonthly.reduce((sum,m)=>sum+m.kwh,0)-kwh)<.02;
   const irenMonths=irenSelected?irenCurrentMonths():[];
   const tax=byId('resident').checked?(irenSelected?irenMonths.reduce((sum,m)=>sum+taxableMonthly(m.kwh),0):measured?lastEnelMonthly.reduce((sum,m)=>sum+taxableMonthly(m.kwh),0):months*taxableMonthly(kwh/months)):kwh;
-  const parts=calculateCosts(kwh,months,tax,irenSelected?selectedPeriod(months).filter(m=>new Date(m.year,m.month-1,1)<=today).length:measured?lastEnelMonthly.filter(m=>!m.future).length:months,measured?lastEnelMonthly:[]),last=latestRecordedConsumptionDate(today);
+  const parts=calculateCosts(kwh,months,tax,irenSelected?selectedPeriod(months).filter(m=>new Date(m.year,m.month-1,1)<=today).length:measured?lastEnelMonthly.filter(m=>!m.future).length:months,irenSelected?irenMonths:measured?lastEnelMonthly:[]),last=latestRecordedConsumptionDate(today);
   return {available:true,projected,kwh,tax,parts,value:parts.total,scope:lastEnelImport&&last?'Stima al '+new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'}).format(last):'Stima attuale',hint:'Costi fissi, variabili, accisa e IVA configurate. Canone TV separato.'};
 }
 function renderConsumptionDetails(){
