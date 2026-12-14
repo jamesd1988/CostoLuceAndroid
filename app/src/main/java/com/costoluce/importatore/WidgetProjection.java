@@ -51,7 +51,7 @@ final class WidgetProjection {
                 for(int d=1;d<=first.lengthOfMonth();d++){LocalDate date=first.withDayOfMonth(d);Day day=daily.get(date);double measured=day==null?0:day.kwh;actual+=measured;projected+=date.isBefore(today)&&day!=null&&day.complete?measured:Math.max(measured,average);}
                 if(row!=null&&row.optBoolean("available")&&(!(row.opt("kwh") instanceof Number)||!Double.isFinite(row.optDouble("kwh"))||row.optDouble("kwh")<0||Math.abs(row.optDouble("kwh")-actual)>.02))return missing("Totale mensile e dettaglio giornaliero non coincidono. Aggiorna Enel.");
             }
-            total+=price.estimatedCost(projected,1);kwh+=projected;observed+=actual;
+            total+=price.monthlyCost(projected,first.getYear(),first.getMonthValue());kwh+=projected;observed+=actual;
         }
         return new Result(Math.round((total+Math.ulp(1.0))*100)/100.0,kwh,observed,average,samples,start,end);
     }
