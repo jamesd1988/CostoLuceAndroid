@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import org.json.JSONObject;
 
-/** E-Light domestic BT. Published figures are cents/kWh. Capacity already includes losses. */
+/** Terna and ARERA publish cents/kWh. E-Light capacity includes losses, monthly capacity does not. */
 final class DispatchQuarter {
     private static final String[] MONTH={"gennaio","aprile","luglio","ottobre"};
     private static final String[] ORD={"primo","secondo","terzo","quarto"};
@@ -40,12 +40,32 @@ final class DispatchQuarter {
         if(match.find()||value.signum()<=0||value.doubleValue()>.20)throw new IllegalArgumentException("Valore non univoco");
         return value;
     }
+    private static JSONObject monthlyRates(YearMonth month,String text,BigDecimal base)throws Exception{
+        String[] names={"gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"};
+        Matcher section=Pattern.compile("il valore del corrispettivo capacità di cui.{1,280}?è pari a: (.{1,550}?)i predetti valori non comprendono le perdite").matcher(text);
+        if(!section.find())throw new IllegalArgumentException("Tabella capacità mensile assente");
+        String table=section.group(1);
+        if(section.find())throw new IllegalArgumentException("Tabella capacità ambigua");
+        JSONObject result=new JSONObject();
+        YearMonth start=month.withMonth(index(month)*3+1);
+        for(int i=0;i<3;i++){
+            YearMonth current=start.plusMonths(i);
+            BigDecimal capacity=cents(table,"[abc]\\) ([0-9]+,[0-9]+) c€/kwh per il mese di "+names[current.getMonthValue()-1]+" "+current.getYear()+"[.;]");
+            BigDecimal rate=base.add(capacity).multiply(new BigDecimal("1.10")).setScale(8,RoundingMode.HALF_UP);
+            result.put(current.toString(),new JSONObject().put("capacity",capacity.doubleValue()).put("rate",rate.doubleValue()));
+        }
+        return result;
+    }
     static JSONObject parse(YearMonth month,String t,String a)throws Exception{
         String header=clean(a.substring(0,Math.min(800,a.length())));
         if(!title(header,month))throw new IllegalArgumentException("Periodo ARERA errato");
         BigDecimal base=cents(clean(t),"relativo al "+ORD[index(month)]+" trimestre "+month.getYear()+".{0,450}?pari a: ([0-9]+,[0-9]+) centesimi di euro/kwh");
         BigDecimal capacity=cents(clean(a),"corrispettivo mercato capacità, ponendolo pari a ([0-9]+,[0-9]+) c€/kwh");
-        return new JSONObject().put("base",base.doubleValue()).put("capacity",capacity.doubleValue())
+        JSONObject result=new JSONObject().put("base",base.doubleValue()).put("capacity",capacity.doubleValue())
             .put("rate",base.multiply(new BigDecimal("1.10")).add(capacity).setScale(6,RoundingMode.HALF_UP).doubleValue());
+        // Older or reformatted monthly tables must not invalidate the quarterly calculation.
+        try{result.put("monthly",monthlyRates(month,clean(a),base));}
+        catch(IllegalArgumentException unavailable){result.put("monthly",new JSONObject());}
+        return result;
     }
 }
