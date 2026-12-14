@@ -293,7 +293,7 @@
   }
   function chartScale(max){if(max<=0)return 1;const base=Math.pow(10,Math.floor(Math.log10(max/4)));const step=[1,2,5,10].find(n=>n*base>=max/4)*base;return step*4}
   function cleanQuarters(raw){
-    return Object.fromEntries(Object.entries(raw||{}).filter(([key,v])=>/^20[0-9]{2}-Q[1-4]$/.test(key)&&Number.isFinite(v)&&v>0&&v<1).sort().slice(-16));
+    return Object.fromEntries(Object.entries(raw||{}).filter(([key,v])=>/^20[0-9]{2}-(?:Q[1-4]|0[1-9]|1[0-2])$/.test(key)&&Number.isFinite(v)&&v>0&&v<1).sort().slice(-16));
   }
   function monthlyCost(k,row){return calculateCosts(k,1,byId('resident').checked?taxableMonthly(k):k,1,[row]).total}
   function setChartMode(mode){
@@ -681,9 +681,9 @@
       if(schedule&&mode==='variable'&&base>0&&usage?.length){
         const split=usage.length===1?[{...usage[0],kwh:base}]:usage;
         if(Math.abs(split.reduce((s,r)=>s+r.kwh,0)-base)<.02)
-          rate+=split.reduce((s,r)=>s+r.kwh*((schedule[r.year+'-Q'+Math.ceil(r.month/3)]??t[key])-t[key]),0)/base;
+          rate+=split.reduce((s,r)=>s+r.kwh*((schedule[irenSelected?r.year+'-'+String(r.month).padStart(2,'0'):r.year+'-Q'+Math.ceil(r.month/3)]??t[key])-t[key]),0)/base;
       }
-      const amount=rate*(mode==='fixed'?activeMonths:base);items.push([rateMeta[key].name,amount,decimal(rate,key==='energy'?4:6)+' '+rateUnit(key)+(mode==='fixed'?' × '+activeMonths+' mesi':'')]);if(mode==='fixed')fixed+=amount;else variable+=amount;return amount};
+      const amount=rate*(mode==='fixed'?activeMonths:base);items.push([rateMeta[key].name,amount,decimal(rate,key==='energy'?4:schedule&&irenSelected?8:6)+' '+rateUnit(key)+(mode==='fixed'?' × '+activeMonths+' mesi':'')]);if(mode==='fixed')fixed+=amount;else variable+=amount;return amount};
     const energy=add('energy',kwh);if(rateEnabled('losses')){const losses=energy*t.losses/100;items.push([rateMeta.losses.name,losses,decimal(t.losses,1)+'% del costo Energia']);if(rateMeta.energy.type==='fixed')fixed+=losses;else variable+=losses;}
     for(const key of ['dispatch','balancing','transport','equalization','asos','arim',...customKeys])add(key,kwh);
     add('excise',taxKwh);const vatRate=rateEnabled('vat')?t.vat:0,vat=(variable+fixed)*vatRate/100;if(rateEnabled('vat'))items.push([rateMeta.vat.name,vat,decimal(t.vat,1)+'% dell’imponibile']);
@@ -717,7 +717,7 @@
          : months*taxableMonthly(kwh/months))
       : kwh;
     const activeMonths=irenSelected?selectedPeriod(months).filter(m=>new Date(m.year,m.month-1,1)<=new Date()).length:monthlyMeasured?lastEnelMonthly.filter(m=>!m.future).length:months;
-    const calculated=calculateCosts(kwh,months,taxKwh,activeMonths,monthlyMeasured?lastEnelMonthly:[]);const items=calculated.items,total=calculated.total;
+    const calculated=calculateCosts(kwh,months,taxKwh,activeMonths,irenSelected?irenMonths:monthlyMeasured?lastEnelMonthly:[]);const items=calculated.items,total=calculated.total;
     lastCalculatedCost=total;
     byId('total').textContent=String(byId('kwh').value).trim()===''||irenSelected&&!irenPriceReady?'—':euro(total);
     byId('summaryOther').textContent=String(byId('kwh').value).trim()===''?'—':decimal(kwh,1)+' kWh';
