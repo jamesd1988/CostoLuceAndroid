@@ -1,6 +1,7 @@
 'use strict';
 // A catalogue check only refreshes source data; importing is an explicit user action.
 let areraCatalog={},areraCheckedAt=0,areraImport=null,areraDraft=null;
+let areraSelection=new Set();
 try{areraImport=JSON.parse(localStorage.getItem('costoluce_arera_import_v1')||'null')}catch(e){}
 function areraMonthLabel(key){const [year,month]=key.split('-').map(Number);return italianMonth(year,month)}
 function areraStatus(){
@@ -55,6 +56,7 @@ function checkAreraCatalog(){
 }
 
 const areraAliases={
+  dispatch:['dispacciamento','dispacciamento eur kwh','dispacciamento kwh','corrispettivo dispacciamento','cdispd','cdispd dispacciamento','corrispettivo cdispd','corrispettivo cdispd dispacciamento','corrispettivo di dispacciamento'],
   transport:['rete quota consumi','trasporto quota consumi','trasporto e gestione del contatore quota consumi'],
   equalization:['perequazione quota consumi','componenti relative ai meccanismi perequativi quota consumi'],
   asos:['asos quota consumi','oneri generali asos quota consumi'],
@@ -128,11 +130,11 @@ function areraPlan(){
     ['custom_arera_rete_potenza','Rete · quota potenza','fixed',profile.powerAnnual*power/12],
     ['custom_arera_qualita_potenza','Rete · qualità quota potenza','fixed',profile.qualityPowerAnnual*power/12],
     ['custom_arera_oneri_fissi','Oneri · quota fissa','fixed',profile.oneriAnnual/12]
-  ].map(row=>areraRateMatch(...row)).filter(row=>row.value>0||row.current||row.conflict);
-  const missing=rows.filter(row=>!row.conflict&&!row.keepComponents&&row.key.startsWith('custom_')&&!customKeys.includes(row.key));
-  const removed=new Set(rows.filter(row=>!row.conflict).flatMap(row=>(row.remove||[]).filter(key=>customKeys.includes(key))));
-  if(customKeys.length+missing.length-removed.size>MAX_CUSTOM_RATES)throw Error('Spazio insufficiente: elimina alcune voci personalizzate prima di importare.');
-  return {period,resident,power,provider:irenSelected?'iren':'enel',rows};
+  ];
+  if(Number.isFinite(profile.dispatch)&&profile.dispatch>=0&&profile.dispatch<=1000)
+    rows.unshift(['dispatch','Dispacciamento ARERA','variable',profile.dispatch]);
+  return {period,resident,power,provider:irenSelected?'iren':'enel',
+    rows:rows.map(row=>areraRateMatch(...row)).filter(row=>row.code==='dispatch'||row.value>0||row.current||row.conflict)};
 }
 const areraNumber=new Intl.NumberFormat('it-IT',{maximumFractionDigits:9});
 function areraComparisonCell(amount,type,status){
@@ -151,29 +153,67 @@ function areraComparisonCell(amount,type,status){
   if(status){
     cell.className='arera-value-'+status;
     const indicator=document.createElement('small');
-    indicator.textContent={same:'Coincide',different:'Da aggiornare',new:'Voce nuova',conflict:'Da verificare'}[status];
+    indicator.textContent={same:'Coincide',different:'Da aggiornare',new:'Voce nuova',conflict:'Da verificare',reference:'Riferimento ARERA'}[status];
     cell.appendChild(indicator);
   }
   return cell;
 }
+function updateAreraSelection(){
+  const rows=areraDraft.rows.filter(row=>!row.conflict&&areraSelection.has(row.code));
+  const newKeys=new Set(rows.filter(row=>!row.keepComponents&&row.key.startsWith('custom_')&&!customKeys.includes(row.key)).map(row=>row.key));
+  const removed=new Set(rows.flatMap(row=>(row.remove||[]).filter(key=>customKeys.includes(key))));
+  const canFit=customKeys.length+newKeys.size-removed.size<=MAX_CUSTOM_RATES;
+  byId('areraApplyButton').disabled=!rows.length||!canFit;
+  const fixedCharges=rows.find(row=>row.code==='custom_arera_oneri_fissi');
+  const notices=[];
+  if(!canFit)notices.push('Spazio insufficiente. Deseleziona alcune voci nuove.');
+  if(areraDraft.rows.some(row=>row.conflict))notices.push('Le voci con più corrispondenze richiedono una verifica e sono escluse.');
+  if(irenSelected&&areraDraft.resident&&fixedCharges?.current?.value>0&&fixedCharges.value===0)
+    notices.push('Il profilo Residente azzera gli oneri fissi presenti in bolletta. Verifica la tipologia di cliente riportata nel PDF.');
+  byId('areraPreviewNotice').textContent=notices.join(' ');
+  return rows.length>0&&canFit?rows:[];
+}
 function previewArera(){
   try{
     areraDraft=areraPlan();
+    areraSelection=new Set(areraDraft.rows.filter(row=>!row.conflict&&row.code!=='dispatch').map(row=>row.code));
     const dest=byId('areraPreviewRows');
     dest.innerHTML='';
-    for(const {name,type,value,current,conflict,conflicts,remove} of areraDraft.rows){
+    for(const {code,name,type,value,current,conflict,conflicts,remove} of areraDraft.rows){
       const matches=current&&areraNumber.format(current.value)===areraNumber.format(value);
       const row=document.createElement('tr');
       const title=document.createElement('th');
       title.setAttribute('scope','row');
       title.textContent=current?.name||name;
-      if(current&&current.name!==name){
+      if(code!=='dispatch'&&current&&current.name!==name){
         const label=document.createElement('small');
         label.textContent='Equivalente ARERA: '+name;
         title.appendChild(label);
       }
+      if(code==='dispatch'){
+        const note=document.createElement('small');
+        note.textContent='Il CDispD in bolletta può includere anche il mercato della capacità.';
+        title.appendChild(note);
+      }
+      const choice=document.createElement('label');
+      choice.className='arera-row-selection';
+      const checkbox=document.createElement('input');
+      checkbox.type='checkbox';
+      checkbox.checked=areraSelection.has(code);
+      checkbox.disabled=conflict;
+      checkbox.setAttribute('aria-label','Applica '+name);
+      checkbox.addEventListener('change',()=>{
+        if(checkbox.checked)areraSelection.add(code);
+        else areraSelection.delete(code);
+        updateAreraSelection();
+      });
+      choice.appendChild(checkbox);
+      const caption=document.createElement('span');
+      caption.textContent='Applica';
+      choice.appendChild(caption);
+      title.appendChild(choice);
       row.appendChild(title);
-      row.appendChild(areraComparisonCell(value,type,conflict?'conflict':matches?'same':current?'different':'new'));
+      row.appendChild(areraComparisonCell(value,type,conflict?'conflict':matches?'same':code==='dispatch'?'reference':current?'different':'new'));
       const saved=areraComparisonCell(current?.value,type);
       if(!conflict&&remove?.length){
         const label=document.createElement('small');
@@ -189,12 +229,7 @@ function previewArera(){
       dest.appendChild(row);
     }
     byId('areraPreviewTitle').textContent='Valori di '+areraMonthLabel(areraDraft.period)+' · '+decimal(areraDraft.power,1)+' kW';
-    const hasConflicts=areraDraft.rows.some(row=>row.conflict);
-    byId('areraApplyButton').disabled=hasConflicts;
-    const fixedCharges=areraDraft.rows.find(row=>row.code==='custom_arera_oneri_fissi');
-    const reviewResidence=irenSelected&&areraDraft.resident&&fixedCharges?.current?.value>0&&fixedCharges.value===0;
-    byId('areraPreviewNotice').textContent=hasConflicts?'Verifica le voci indicate prima di applicare i valori.':
-      reviewResidence?'Il profilo Residente azzera gli oneri fissi presenti in bolletta. Verifica la tipologia di cliente riportata nel PDF.':'';
+    updateAreraSelection();
     byId('areraPreview').hidden=false;
   }catch(e){
     areraDraft=null;
@@ -206,9 +241,10 @@ function applyArera(){
   if(!areraDraft)return false;
   // Revalidate: do not import a stale preview after changing month, power or profile.
   let plan;try{plan=areraPlan();if(JSON.stringify(plan)!==JSON.stringify(areraDraft)){previewArera();byId('areraPreviewNotice').textContent='Il confronto è cambiato. Controlla i valori prima di applicarli.';return false}}catch(e){byId('areraPreviewNotice').textContent=e.message;return false}
-  if(plan.rows.some(row=>row.conflict))return false;
+  const rows=updateAreraSelection();
+  if(!rows.length)return false;
   const values={};
-  for(const {code,key,name,type,value,keepComponents,components,remove} of plan.rows){
+  for(const {code,key,name,type,value,keepComponents,components,remove} of rows){
     for(const oldKey of remove||[]){
       if(customKeys.includes(oldKey)){
         customKeys=customKeys.filter(item=>item!==oldKey);
@@ -234,7 +270,7 @@ function applyArera(){
   areraImport={period:plan.period,resident:plan.resident,power:plan.power,values};
   try{localStorage.setItem('costoluce_arera_import_v1',JSON.stringify(areraImport))}catch(e){}
   save();fillRates();recalc();areraStatus();byId('areraPreview').hidden=true;areraDraft=null;
-  byId('areraMessage').textContent='Valori importati e sincronizzati con il widget. La matita resta disponibile per ogni voce.';return true;
+  byId('areraMessage').textContent='Valori selezionati importati e sincronizzati con il widget.';return true;
 }
 const originalFillRates=fillRates;
 fillRates=function(){originalFillRates();areraStatus()};
