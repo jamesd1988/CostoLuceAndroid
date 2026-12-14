@@ -209,3 +209,32 @@ assert.equal(JSON.parse(saved.get('costoluce_rates_iren_v1'))._custom.length,11)
 ctx.previewArera();assert.equal(ctx.applyArera(),true);
 assert.equal(JSON.parse(saved.get('costoluce_rates_iren_v1'))._custom.length,11);
 console.log('PASS: ARERA matching and recovery of duplicate IREN charges');
+
+const irenTable={
+  '2026-Q3':{...quarters['2026-Q3'],monthly:{'2026-09':{rate:.0150678,capacity:.003197}}},
+  '2026-Q4':{...quarters['2026-Q4'],monthly:{
+    '2026-10':{rate:.0146421,capacity:.003423},'2026-11':{rate:.0146421,capacity:.003423},
+    '2026-12':{rate:.0210441,capacity:.009243}}}
+};
+const priorEnel=saved.get('costoluce_rates_v1');
+ctx.window.onAreraCatalog({months:{},quarters:irenTable});
+byId('areraMonth').value='2026-10';
+ctx.previewArera();
+assert.equal(choices().length,1);
+assert.equal(choices()[0].checked,false);
+assert.equal(ctx.applyArera(),false);
+choose(choices()[0],true);
+assert.equal(ctx.applyArera(),true);
+const irenImported=JSON.parse(saved.get('costoluce_rates_iren_v1'));
+assert.equal(irenImported._custom.length,11);
+const irenDispatchRow=irenImported._custom.find(row=>row.id==='custom_pdf_2');
+assert.equal(irenDispatchRow.value,.0146421);
+assert.equal(irenDispatchRow.quarters['2026-09'],.0150678);
+assert.equal(irenDispatchRow.quarters['2026-12'],.0210441);
+assert.equal(saved.get('costoluce_rates_v1'),priorEnel);
+ctx.loadCustomRates(irenImported._custom);
+const charge=ctx.calculateCosts(315,2,0,2,[{year:2026,month:9,kwh:143},{year:2026,month:10,kwh:172}]).items.filter(r=>r[0].includes('CDISPD'));
+assert.equal(charge.length,1);
+assert(Math.abs(charge[0][1]-(143*.0150678+172*.0146421))<1e-8);
+assert.equal(ctx.irenDispatch('2027-01'),null);
+console.log('PASS: IREN monthly capacity, PDF aliases, persistence and isolation');
