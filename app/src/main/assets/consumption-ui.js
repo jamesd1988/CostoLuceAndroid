@@ -6,7 +6,7 @@ function consumptionDetailModel(today=new Date()){
     const forecast=calculateCurrentBillProjection(today);
     if(!forecast.available)return {available:false,projected,reason:forecast.code==='recent_days'&&!irenSelected?'Proiezione non disponibile: aspettare 7 giorni rilevati.':forecast.reason};
     const tax=forecast.monthly.reduce((sum,row)=>sum+(byId('resident').checked?taxableMonthly(row.kwh):row.kwh),0);
-    return {available:true,projected,kwh:forecast.kwh,tax,parts:calculateCosts(forecast.kwh,months,tax,months),value:forecast.value,scope:'Fine periodo · '+projectionDate(forecast.to),hint:irenSelected?'Stima con i 7 totali giornalieri pubblicati da IrenYou e le tariffe IREN confermate.':'Media degli ultimi 7 giorni rilevati. Costi completi; canone TV separato.'};
+    return {available:true,projected,kwh:forecast.kwh,tax,parts:calculateCosts(forecast.kwh,months,tax,months,forecast.monthly),value:forecast.value,scope:'Fine periodo · '+projectionDate(forecast.to),hint:irenSelected?'Stima con i 7 totali giornalieri pubblicati da IrenYou e le tariffe IREN confermate.':'Media degli ultimi 7 giorni rilevati. Costi completi; canone TV separato.'};
   }
   if(String(byId('kwh').value).trim()===''){
     if(irenSelected){
@@ -25,7 +25,7 @@ function consumptionDetailModel(today=new Date()){
   const kwh=safeNumber(byId('kwh').value),measured=lastEnelImport&&lastEnelMonthly.length===months&&Math.abs(lastEnelMonthly.reduce((sum,m)=>sum+m.kwh,0)-kwh)<.02;
   const irenMonths=irenSelected?irenCurrentMonths():[];
   const tax=byId('resident').checked?(irenSelected?irenMonths.reduce((sum,m)=>sum+taxableMonthly(m.kwh),0):measured?lastEnelMonthly.reduce((sum,m)=>sum+taxableMonthly(m.kwh),0):months*taxableMonthly(kwh/months)):kwh;
-  const parts=calculateCosts(kwh,months,tax,irenSelected?selectedPeriod(months).filter(m=>new Date(m.year,m.month-1,1)<=today).length:measured?lastEnelMonthly.filter(m=>!m.future).length:months),last=latestRecordedConsumptionDate(today);
+  const parts=calculateCosts(kwh,months,tax,irenSelected?selectedPeriod(months).filter(m=>new Date(m.year,m.month-1,1)<=today).length:measured?lastEnelMonthly.filter(m=>!m.future).length:months,measured?lastEnelMonthly:[]),last=latestRecordedConsumptionDate(today);
   return {available:true,projected,kwh,tax,parts,value:parts.total,scope:lastEnelImport&&last?'Stima al '+new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'}).format(last):'Stima attuale',hint:'Costi fissi, variabili, accisa e IVA configurate. Canone TV separato.'};
 }
 function renderConsumptionDetails(){
